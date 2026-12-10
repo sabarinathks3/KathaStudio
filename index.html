@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="ml">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KathaStudio | കഥാസ്റ്റുഡിയോ - Cloud Novel Studio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manjari:wght@400;700&family=Noto+Sans+Malayalam:wght@400;500;600;700&family=Noto+Serif+Malayalam:wght@400;600;700&display=swap" rel="stylesheet">
+  
+  <!-- Firebase SDK (Compat v10 for single-file reliability) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+  <style>
+    :root {
+      --bg-main: #0f1115;
+      --bg-panel: #161920;
+      --bg-card: #1e222b;
+      --text-main: #f3f4f6;
+      --text-muted: #9ca3af;
+      --border-color: #2a2f3d;
+      --accent: #f59e0b;
+    }
+    body.theme-sepia {
+      --bg-main: #f5efe6;
+      --bg-panel: #ebe2d3;
+      --bg-card: #fffaf0;
+      --text-main: #2c221e;
+      --text-muted: #6b5b52;
+      --border-color: #d6c8b4;
+      --accent: #b45309;
+    }
+    body.theme-light {
+      --bg-main: #ffffff;
+      --bg-panel: #f8fafc;
+      --bg-card: #f1f5f9;
+      --text-main: #0f172a;
+      --text-muted: #475569;
+      --border-color: #e2e8f0;
+      --accent: #d97706;
+    }
+    body {
+      background-color: var(--bg-main);
+      color: var(--text-main);
+      font-family: 'Inter', 'Noto Sans Malayalam', sans-serif;
+      transition: background-color 0.25s, color 0.25s;
+    }
+    .bg-panel { background-color: var(--bg-panel); }
+    .bg-card { background-color: var(--bg-card); }
+    .border-theme { border-color: var(--border-color); }
+    .text-muted { color: var(--text-muted); }
+
+    .font-serif-ml { font-family: 'Noto Serif Malayalam', Georgia, serif; }
+    .font-manjari { font-family: 'Manjari', 'Noto Sans Malayalam', sans-serif; }
+    .font-sans-ml { font-family: 'Noto Sans Malayalam', 'Inter', sans-serif; }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(156, 163, 175, 0.3); border-radius: 3px; }
+
+    /* Print / PDF Styling */
+    @media print {
+      body * { visibility: hidden; }
+      #print-area, #print-area * { visibility: visible; }
+      #print-area {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        background: #ffffff !important;
+        color: #111827 !important;
+        padding: 20mm !important;
+        font-family: 'Noto Serif Malayalam', Georgia, serif !important;
+      }
+      .page-break { page-break-before: always; }
+    }
+  </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden select-none">
+
+  <!-- Top Navigation Bar -->
+  <header class="h-14 bg-panel border-b border-theme px-3 md:px-5 flex items-center justify-between shrink-0 z-20">
+    <div class="flex items-center gap-2.5">
+      <button id="btn-toggle-sidebar" class="p-2 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 lg:hidden" title="Books & Chapters">
+        <i data-lucide="menu" class="w-5 h-5"></i>
+      </button>
+      <div class="flex items-center gap-2">
+        <div class="w-8 h-8 rounded-lg bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-500">
+          <i data-lucide="feather" class="w-4 h-4"></i>
+        </div>
+        <div>
+          <h1 class="font-bold text-sm md:text-base tracking-tight leading-none">KathaStudio <span class="text-xs font-normal text-amber-500 hidden sm:inline">കഥാസ്റ്റുഡിയോ</span></h1>
+          <div class="flex items-center gap-1.5 mt-0.5">
+            <span id="sync-dot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+            <span id="sync-status-text" class="text-[11px] text-muted">Connecting Cloud...</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Action Controls -->
+    <div class="flex items-center gap-1.5 md:gap-2">
+      <button onclick="openModal('modal-sync')" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25 text-xs font-medium transition">
+        <i data-lucide="cloud" class="w-3.5 h-3.5"></i>
+        <span class="hidden sm:inline">Cloud Sync</span>
+      </button>
+
+      <button onclick="openStatsModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-card border border-theme hover:border-amber-500/50 text-xs font-medium transition" title="Chapter-wise Word & Letter Stats">
+        <i data-lucide="bar-chart-2" class="w-3.5 h-3.5 text-amber-500"></i>
+        <span class="hidden md:inline">Stats</span>
+      </button>
+
+      <button onclick="openModal('modal-toolkit')" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-card border border-theme hover:border-amber-500/50 text-xs font-medium transition" title="Characters, Plot & Snapshots">
+        <i data-lucide="sparkles" class="w-3.5 h-3.5 text-purple-400"></i>
+        <span class="hidden md:inline">Toolkit</span>
+      </button>
+
+      <button onclick="openPdfModal()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold text-xs transition shadow-sm">
+        <i data-lucide="file-down" class="w-3.5 h-3.5"></i>
+        <span>PDF & Share</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 flex overflow-hidden relative">
+    
+    <!-- Left Drawer: Books & Chapters -->
+    <aside id="sidebar" class="w-72 bg-panel border-r border-theme flex flex-col shrink-0 absolute lg:static inset-y-0 left-0 z-30 transform -translate-x-full lg:translate-x-0 transition-transform duration-200">
+      <!-- Book Selector -->
+      <div class="p-3 border-b border-theme">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-muted">Books / പുസ്തകങ്ങൾ</span>
+          <button onclick="createNewBook()" class="text-xs text-amber-500 hover:underline flex items-center gap-0.5 font-medium">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i> New Book
+          </button>
+        </div>
+        <div class="flex gap-1.5">
+          <select id="book-select" onchange="selectBook(this.value)" class="flex-1 bg-card border border-theme rounded-lg px-2.5 py-1.5 text-sm font-medium focus:outline-none focus:border-amber-500"></select>
+          <button onclick="editBookDetails()" class="p-1.5 rounded-lg bg-card border border-theme hover:border-amber-500/50 text-muted" title="Book Settings">
+            <i data-lucide="settings-2" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Chapters Header -->
+      <div class="px-3 py-2.5 flex items-center justify-between border-b border-theme">
+        <span class="text-xs font-semibold text-muted">Chapters / അധ്യായങ്ങൾ (<span id="chapter-count">0</span>)</span>
+        <button onclick="addNewChapter()" class="px-2 py-1 rounded-md bg-amber-500/15 text-amber-500 hover:bg-amber-500/25 text-xs font-semibold flex items-center gap-1">
+          <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add
+        </button>
+      </div>
+
+      <!-- Chapter List -->
+      <div id="chapter-list" class="flex-1 overflow-y-auto p-2 space-y-1"></div>
+
+      <!-- Book Summary Footer -->
+      <div class="p-3 border-t border-theme bg-card/50 text-xs space-y-1">
+        <div class="flex justify-between">
+          <span class="text-muted">Total Book Words:</span>
+          <span id="sidebar-book-words" class="font-bold text-amber-500">0</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-muted">Total Book Letters:</span>
+          <span id="sidebar-book-chars" class="font-semibold">0</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Backdrop for Mobile Sidebar -->
+    <div id="sidebar-backdrop" onclick="toggleSidebar(false)" class="fixed inset-0 bg-black/60 z-20 hidden lg:hidden"></div>
+
+    <!-- Center Writing Studio -->
+    <main class="flex-1 flex flex-col overflow-hidden">
+      <!-- Editor Formatting & Voice Toolbar -->
+      <div class="h-11 bg-panel/60 border-b border-theme px-3 md:px-6 flex items-center justify-between gap-2 shrink-0 overflow-x-auto">
+        <div class="flex items-center gap-1.5">
+          <!-- Voice Dictation -->
+          <button id="btn-dictate" onclick="toggleDictation()" class="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-rose-500/15 text-rose-400 border border-rose-500/30 hover:bg-rose-500/25 text-xs font-medium transition shrink-0">
+            <i data-lucide="mic" class="w-3.5 h-3.5"></i>
+            <span id="dictate-label">Dictate</span>
+          </button>
+          <select id="dictate-lang" class="bg-card border border-theme rounded-md px-2 py-1 text-xs focus:outline-none">
+            <option value="ml-IN">മലയാളം (ML)</option>
+            <option value="en-IN">English (IN)</option>
+          </select>
+
+          <div class="h-4 w-[1px] bg-theme mx-1"></div>
+
+          <!-- Font Selector -->
+          <select id="font-select" onchange="changeEditorFont(this.value)" class="bg-card border border-theme rounded-md px-2 py-1 text-xs focus:outline-none">
+            <option value="font-serif-ml">Noto Serif (Novel)</option>
+            <option value="font-manjari">Manjari (Soft)</option>
+            <option value="font-sans-ml">Noto Sans (Modern)</option>
+          </select>
+
+          <!-- Font Size -->
+          <button onclick="adjustFontSize(-1)" class="px-2 py-1 rounded bg-card border border-theme text-xs font-bold hover:border-amber-500">A-</button>
+          <button onclick="adjustFontSize(1)" class="px-2 py-1 rounded bg-card border border-theme text-xs font-bold hover:border-amber-500">A+</button>
+        </div>
+
+        <!-- Theme & Status -->
+        <div class="flex items-center gap-1.5 shrink-0">
+          <select id="chapter-status" onchange="updateChapterStatus(this.value)" class="bg-card border border-theme rounded-md px-2 py-1 text-xs focus:outline-none">
+            <option value="Draft">🟡 Draft</option>
+            <option value="Revision">🔵 Revision</option>
+            <option value="Final">🟢 Final</option>
+          </select>
+
+          <button onclick="cycleTheme()" class="p-1.5 rounded-md bg-card border border-theme hover:border-amber-500 text-muted" title="Switch Theme (Dark / Sepia / Light)">
+            <i data-lucide="sun-moon" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Writing Canvas -->
+      <div class="flex-1 overflow-y-auto px-4 sm:px-8 md:px-16 lg:px-28 py-6 md:py-10 select-text">
+        <div class="max-w-3xl mx-auto space-y-4">
+          <input id="chapter-title-input" type="text" placeholder="അധ്യായത്തിന്റെ പേര് (Chapter Title)..." oninput="handleEditorInput()" class="w-full bg-transparent text-2xl md:text-3xl font-bold focus:outline-none border-b border-transparent focus:border-amber-500/40 pb-2 font-serif-ml" />
+          
+          <textarea id="chapter-content-input" placeholder="നിങ്ങളുടെ കഥ ഇവിടെ എഴുതിത്തുടങ്ങൂ... അല്ലെങ്കിൽ മുകളിലുള്ള 'Dictate' ബട്ടൺ അമർത്തി സംസാരിക്കൂ..." oninput="handleEditorInput()" class="w-full min-h-[62vh] bg-transparent resize-none focus:outline-none leading-relaxed font-serif-ml text-lg" style="font-size: 18px;"></textarea>
+        </div>
+      </div>
+
+      <!-- Bottom Live Analytics Bar -->
+      <footer class="h-9 bg-panel border-t border-theme px-4 flex items-center justify-between text-[11px] text-muted shrink-0">
+        <div class="flex items-center gap-3 md:gap-5">
+          <span>Words: <strong id="stat-words" class="text-amber-500">0</strong></span>
+          <span>Letters (with spaces): <strong id="stat-chars" class="text-main">0</strong></span>
+          <span class="hidden sm:inline">Letters (no spaces): <strong id="stat-chars-nospace" class="text-main">0</strong></span>
+          <span class="hidden md:inline">Read Time: <strong id="stat-readtime">0 min</strong></span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="last-saved-time">Ready</span>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <!-- MODAL 1: Cloud Sync Across Devices -->
+  <div id="modal-sync" class="fixed inset-0 bg-black/70 z-50 hidden items-center justify-center p-4">
+    <div class="bg-panel border border-theme rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h2 class="font-bold text-base flex items-center gap-2">
+          <i data-lucide="cloud" class="w-5 h-5 text-emerald-400"></i> Phone & Laptop Cloud Sync
+        </h2>
+        <button onclick="closeModal('modal-sync')" class="text-muted hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <p class="text-xs text-muted leading-relaxed">
+        നിങ്ങളുടെ ഫോണിലും ലാപ്‌ടോപ്പിലും ഒരേ കഥകൾ തത്സമയം ലഭിക്കാൻ താഴെ കാണുന്ന <b>Studio Sync Code</b> കോപ്പി ചെയ്ത് രണ്ടാമത്തെ ഉപകരണത്തിൽ പേസ്റ്റ് ചെയ്ത് <b>Connect</b> അമർത്തുക.
+      </p>
+      <div class="bg-card p-3 rounded-xl border border-theme space-y-2">
+        <label class="text-[11px] uppercase tracking-wider text-muted font-semibold">Your Active Sync Code</label>
+        <div class="flex gap-2">
+          <input id="sync-code-display" type="text" readonly class="flex-1 bg-black/20 border border-theme rounded-lg px-3 py-2 text-sm font-mono text-amber-400 focus:outline-none" />
+          <button onclick="copySyncCode()" class="px-3 py-2 rounded-lg bg-amber-500 text-slate-950 font-semibold text-xs hover:bg-amber-600">Copy</button>
+        </div>
+      </div>
+      <div class="bg-card p-3 rounded-xl border border-theme space-y-2">
+        <label class="text-[11px] uppercase tracking-wider text-muted font-semibold">Connect Another Device (Enter Sync Code)</label>
+        <div class="flex gap-2">
+          <input id="sync-code-input" type="text" placeholder="Paste code here (e.g. studio-abc123)" class="flex-1 bg-black/20 border border-theme rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:border-emerald-500" />
+          <button onclick="connectSyncCode()" class="px-3 py-2 rounded-lg bg-emerald-500 text-slate-950 font-semibold text-xs hover:bg-emerald-600">Connect</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: Chapter-wise & Book-wise Statistics -->
+  <div id="modal-stats" class="fixed inset-0 bg-black/70 z-50 hidden items-center justify-center p-4">
+    <div class="bg-panel border border-theme rounded-2xl max-w-2xl w-full p-5 space-y-4 shadow-2xl max-h-[85vh] flex flex-col">
+      <div class="flex items-center justify-between">
+        <h2 class="font-bold text-base flex items-center gap-2">
+          <i data-lucide="bar-chart-2" class="w-5 h-5 text-amber-500"></i> Chapter-wise Word & Letter Count
+        </h2>
+        <button onclick="closeModal('modal-stats')" class="text-muted hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div id="stats-summary-cards" class="grid grid-cols-3 gap-3"></div>
+      <div class="flex-1 overflow-y-auto border border-theme rounded-xl">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-card border-b border-theme text-muted">
+            <tr>
+              <th class="p-2.5">#</th>
+              <th class="p-2.5">Chapter Title</th>
+              <th class="p-2.5">Status</th>
+              <th class="p-2.5 text-right">Words</th>
+              <th class="p-2.5 text-right">Letters</th>
+            </tr>
+          </thead>
+          <tbody id="stats-table-body" class="divide-y divide-gray-800"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: Writer's Toolkit (Characters, Notes, Snapshots) -->
+  <div id="modal-toolkit" class="fixed inset-0 bg-black/70 z-50 hidden items-center justify-center p-4">
+    <div class="bg-panel border border-theme rounded-2xl max-w-xl w-full p-5 space-y-4 shadow-2xl max-h-[85vh] flex flex-col">
+      <div class="flex items-center justify-between">
+        <h2 class="font-bold text-base flex items-center gap-2">
+          <i data-lucide="sparkles" class="w-5 h-5 text-purple-400"></i> Novel Writer's Toolkit
+        </h2>
+        <button onclick="closeModal('modal-toolkit')" class="text-muted hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="space-y-3 overflow-y-auto flex-1 pr-1">
+        <div>
+          <label class="text-xs font-semibold text-amber-500 block mb-1">Character Bible & Plot Notes (കഥാപാത്രങ്ങളും പ്ലോട്ടും)</label>
+          <textarea id="book-notes-input" rows="6" oninput="saveBookNotes(this.value)" placeholder="കഥാപാത്രങ്ങളുടെ പേരുകൾ, സ്വഭാവം, പ്രധാന സംഭവങ്ങൾ എന്നിവ ഇവിടെ കുറിച്ചിടാം..." class="w-full bg-card border border-theme rounded-xl p-3 text-sm focus:outline-none focus:border-amber-500"></textarea>
+        </div>
+        <div class="border-t border-theme pt-3">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-muted">Manual Backup Snapshots</span>
+            <button onclick="createSnapshot()" class="px-2.5 py-1 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30 text-xs font-medium hover:bg-purple-500/30">+ Save Snapshot</button>
+          </div>
+          <div id="snapshot-list" class="space-y-1.5 text-xs"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: PDF Conversion & Direct Sharing -->
+  <div id="modal-pdf" class="fixed inset-0 bg-black/70 z-50 hidden items-center justify-center p-4">
+    <div class="bg-panel border border-theme rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h2 class="font-bold text-base flex items-center gap-2">
+          <i data-lucide="file-down" class="w-5 h-5 text-amber-500"></i> Convert to PDF & Share
+        </h2>
+        <button onclick="closeModal('modal-pdf')" class="text-muted hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <p class="text-xs text-muted">
+        നിങ്ങളുടെ നോവൽ മനോഹരമായ പുസ്തക രൂപത്തിൽ (Cover Page + Table of Contents + Chapters) PDF ആക്കി മാറ്റാനും മറ്റുള്ളവർക്ക് അയക്കാനും താഴെ തിരഞ്ഞെടുക്കുക:
+      </p>
+      <div class="space-y-2">
+        <label class="flex items-center gap-2.5 p-3 rounded-xl bg-card border border-theme cursor-pointer">
+          <input type="radio" name="pdf-scope" value="full" checked class="accent-amber-500" />
+          <div>
+            <div class="text-xs font-bold">Full Story So Far (മുഴുവൻ അധ്യായങ്ങളും)</div>
+            <div class="text-[11px] text-muted">Includes Book Cover, Index & All Chapters</div>
+          </div>
+        </label>
+        <label class="flex items-center gap-2.5 p-3 rounded-xl bg-card border border-theme cursor-pointer">
+          <input type="radio" name="pdf-scope" value="current" class="accent-amber-500" />
+          <div>
+            <div class="text-xs font-bold">Current Chapter Only (ഈ അധ്യായം മാത്രം)</div>
+            <div class="text-[11px] text-muted">Export only the chapter currently open</div>
+          </div>
+        </label>
+      </div>
+      <div class="grid grid-cols-2 gap-2 pt-2">
+        <button onclick="exportToPdf(false)" class="py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5">
+          <i data-lucide="printer" class="w-4 h-4"></i> Save as PDF
+        </button>
+        <button onclick="shareStoryDirect()" class="py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5">
+          <i data-lucide="share-2" class="w-4 h-4"></i> Share / Send
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden Print Container for Clean Book PDF Generation -->
+  <div id="print-area" class="hidden"></div>
+
+  <script>
+    // ==========================================
+    // 1. FIREBASE REALTIME CLOUD CONFIGURATION
+    // ==========================================
+    const firebaseConfig = {
+      apiKey: "AIzaSyDGyna2N0F8fNdg9Zbcg8tFwSa4SZ0-JSM",
+      authDomain: "kathastudio-f32b4.firebaseapp.com",
+      databaseURL: "https://kathastudio-f32b4-default-rtdb.firebaseio.com",
+      projectId: "kathastudio-f32b4",
+      storageBucket: "kathastudio-f32b4.appspot.com"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    // ==========================================
+    // 2. APPLICATION STATE & SYNC MANAGEMENT
+    // ==========================================
+    let syncCode = localStorage.getItem('kathastudio_sync_code');
+    if (!syncCode) {
+      syncCode = 'studio-' + Math.random().toString(36).substring(2, 8);
+      localStorage.setItem('kathastudio_sync_code', syncCode);
+    }
+
+    let appData = {
+      books: [],
+      activeBookId: null,
+      activeChapterId: null,
+      theme: localStorage.getItem('kathastudio_theme') || 'dark',
+      font: localStorage.getItem('kathastudio_font') || 'font-serif-ml',
+      fontSize: parseInt(localStorage.getItem('kathastudio_fontsize') || '18')
+    };
+
+    let isRemoteUpdate = false;
+    let saveTimeout = null;
+    let dbRef = null;
+
+    function createDefaultData() {
+      const bookId = 'book-' + Date.now();
+      const chapId = 'chap-' + (Date.now() + 1);
+      return {
+        activeBookId: bookId,
+        activeChapterId: chapId,
+        books: [{
+          id: bookId,
+          title: 'എന്റെ പുതിയ നോവൽ',
+          author: 'Sabarinath',
+          genre: 'Thriller / Drama',
+          notes: '',
+          snapshots: [],
+          chapters: [{
+            id: chapId,
+            title: 'അധ്യായം 1: തുടക്കം',
+            content: '',
+            status: 'Draft',
+            updatedAt: new Date().toISOString()
+          }]
+        }]
+      };
+    }
+
+    function initCloudSync() {
+      if (dbRef) dbRef.off();
+      document.getElementById('sync-code-display').value = syncCode;
+      updateSyncStatus('connecting', 'Syncing...');
+
+      dbRef = db.ref('studios/' + syncCode);
+
+      // Listen for real-time updates from Phone or Laptop
+      dbRef.on('value', (snapshot) => {
+        const val = snapshot.val();
+        if (val && val.books && val.books.length > 0) {
+          isRemoteUpdate = true;
+          appData.books = val.books;
+          if (!appData.activeBookId || !appData.books.find(b => b.id === appData.activeBookId)) {
+            appData.activeBookId = val.activeBookId || appData.books[0].id;
+          }
+          const activeBook = getActiveBook();
+          if (activeBook && (!appData.activeChapterId || !activeBook.chapters.find(c => c.id === appData.activeChapterId))) {
+            appData.activeChapterId = activeBook.chapters[0]?.id || null;
+          }
+          localStorage.setItem('kathastudio_backup_' + syncCode, JSON.stringify(appData));
+          renderAll(true);
+          isRemoteUpdate = false;
+        } else {
+          // Initialize cloud with local or default data
+          const cached = localStorage.getItem('kathastudio_backup_' + syncCode);
+          const initial = cached ? JSON.parse(cached) : createDefaultData();
+          appData.books = initial.books;
+          appData.activeBookId = initial.activeBookId;
+          appData.activeChapterId = initial.activeChapterId;
+          pushToCloud();
+          renderAll(false);
+        }
+        updateSyncStatus('online', 'Cloud Live');
+      }, (error) => {
+        console.error(error);
+        updateSyncStatus('offline', 'Offline (Local Save)');
+      });
+    }
+
+    function pushToCloud() {
+      if (isRemoteUpdate) return;
+      localStorage.setItem('kathastudio_backup_' + syncCode, JSON.stringify(appData));
+      updateSyncStatus('connecting', 'Saving...');
+      dbRef.set({
+        books: appData.books,
+        activeBookId: appData.activeBookId,
+        activeChapterId: appData.activeChapterId,
+        lastUpdated: Date.now()
+      }).then(() => {
+        updateSyncStatus('online', 'Cloud Live');
+        document.getElementById('last-saved-time').textContent = 'Saved ' + new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+      }).catch(() => {
+        updateSyncStatus('offline', 'Saved Locally');
+      });
+    }
+
+    function updateSyncStatus(state, text) {
+      const dot = document.getElementById('sync-dot');
+      const label = document.getElementById('sync-status-text');
+      label.textContent = text;
+      dot.className = 'w-2 h-2 rounded-full ' + (
+        state === 'online' ? 'bg-emerald-400' :
+        state === 'connecting' ? 'bg-amber-400 animate-ping' : 'bg-rose-500'
+      );
+    }
+
+    function copySyncCode() {
+      navigator.clipboard.writeText(syncCode);
+      alert('Sync Code copied: ' + syncCode + '\nഇനി രണ്ടാമത്തെ ഉപകരണത്തിൽ ഇത് പേസ്റ്റ് ചെയ്ത് Connect അമർത്തുക.');
+    }
+
+    function connectSyncCode() {
+      const input = document.getElementById('sync-code-input').value.trim();
+      if (!input) return alert('Please enter a valid Sync Code.');
+      syncCode = input;
+      localStorage.setItem('kathastudio_sync_code', syncCode);
+      closeModal('modal-sync');
+      initCloudSync();
+    }
+
+    // ==========================================
+    // 3. BOOKS & CHAPTERS CRUD
+    // ==========================================
+    function getActiveBook() {
+      return appData.books.find(b => b.id === appData.activeBookId) || appData.books[0];
+    }
+
+    function getActiveChapter() {
+      const book = getActiveBook();
+      if (!book) return null;
+      return book.chapters.find(c => c.id === appData.activeChapterId) || book.chapters[0];
+    }
+
+    function createNewBook() {
+      const title = prompt('പുതിയ പുസ്തകത്തിന്റെ പേര് (New Book Title):');
+      if (!title || !title.trim()) return;
+      const author = prompt('എഴുത്തുകാരന്റെ പേര് (Author Name):', 'Sabarinath') || 'Author';
+      const bookId = 'book-' + Date.now();
+      const chapId = 'chap-' + (Date.now() + 1);
+      appData.books.push({
+        id: bookId,
+        title: title.trim(),
+        author: author.trim(),
+        genre: 'Novel',
+        notes: '',
+        snapshots: [],
+        chapters: [{
+          id: chapId,
+          title: 'അധ്യായം 1',
+          content: '',
+          status: 'Draft',
+          updatedAt: new Date().toISOString()
+        }]
+      });
+      appData.activeBookId = bookId;
+      appData.activeChapterId = chapId;
+      renderAll(false);
+      pushToCloud();
+    }
+
+    function editBookDetails() {
+      const book = getActiveBook();
+      if (!book) return;
+      const newTitle = prompt('പുസ്തകത്തിന്റെ പേര് മാറ്റുക (Book Title):', book.title);
+      if (newTitle && newTitle.trim()) book.title = newTitle.trim();
+      const newAuthor = prompt('എഴുത്തുകാരന്റെ പേര് (Author Name):', book.author || '');
+      if (newAuthor !== null) book.author = newAuthor.trim();
+      renderAll(false);
+      pushToCloud();
+    }
+
+    function selectBook(bookId) {
+      appData.activeBookId = bookId;
+      const book = getActiveBook();
+      appData.activeChapterId = book.chapters[0]?.id || null;
+      renderAll(false);
+      pushToCloud();
+    }
+
+    function addNewChapter() {
+      const book = getActiveBook();
+      if (!book) return;
+      const num = book.chapters.length + 1;
+      const chapId = 'chap-' + Date.now();
+      book.chapters.push({
+        id: chapId,
+        title: `അധ്യായം ${num}`,
+        content: '',
+        status: 'Draft',
+        updatedAt: new Date().toISOString()
+      });
+      appData.activeChapterId = chapId;
+      renderAll(false);
+      pushToCloud();
+      toggleSidebar(false);
+    }
+
+    function selectChapter(chapId) {
+      appData.activeChapterId = chapId;
+      renderAll(false);
+      toggleSidebar(false);
+    }
+
+    function moveChapter(index, dir, e) {
+      e.stopPropagation();
+      const book = getActiveBook();
+      const target = index + dir;
+      if (target < 0 || target >= book.chapters.length) return;
+      const temp = book.chapters[index];
+      book.chapters[index] = book.chapters[target];
+      book.chapters[target] = temp;
+      renderAll(false);
+      pushToCloud();
+    }
+
+    function deleteChapter(chapId, e) {
+      e.stopPropagation();
+      const book = getActiveBook();
+      if (book.chapters.length <= 1) return alert('ഒരു അധ്യായമെങ്കിലും പുസ്തകത്തിൽ ഉണ്ടായിരിക്കണം.');
+      if (!confirm('ഈ അധ്യായം ഡിലീറ്റ് ചെയ്യണമെന്ന് ഉറപ്പാണോ?')) return;
+      book.chapters = book.chapters.filter(c => c.id !== chapId);
+      if (appData.activeChapterId === chapId) {
+        appData.activeChapterId = book.chapters[0].id;
+      }
+      renderAll(false);
+      pushToCloud();
+    }
+
+    function updateChapterStatus(status) {
+      const chap = getActiveChapter();
+      if (!chap) return;
+      chap.status = status;
+      renderChapterList();
+      pushToCloud();
+    }
+
+    // ==========================================
+    // 4. EDITOR & LIVE ANALYTICS
+    // ==========================================
+    function handleEditorInput() {
+      const chap = getActiveChapter();
+      if (!chap) return;
+      chap.title = document.getElementById('chapter-title-input').value;
+      chap.content = document.getElementById('chapter-content-input').value;
+      chap.updatedAt = new Date().toISOString();
+
+      updateLiveCounters();
+      renderChapterList();
+
+      clearTimeout(saveTimeout);
+      saveTimeout = setTimeout(() => {
+        pushToCloud();
+      }, 800);
+    }
+
+    function countTextMetrics(text) {
+      const clean = (text || '').trim();
+      const words = clean ? clean.split(/\s+/).length : 0;
+      const charsWithSpaces = (text || '').length;
+      const charsNoSpaces = (text || '').replace(/\s+/g, '').length;
+      return { words, charsWithSpaces, charsNoSpaces };
+    }
+
+    function updateLiveCounters() {
+      const chap = getActiveChapter();
+      const content = chap ? chap.content : '';
+      const metrics = countTextMetrics(content);
+      document.getElementById('stat-words').textContent = metrics.words.toLocaleString();
+      document.getElementById('stat-chars').textContent = metrics.charsWithSpaces.toLocaleString();
+      document.getElementById('stat-chars-nospace').textContent = metrics.charsNoSpaces.toLocaleString();
+      document.getElementById('stat-readtime').textContent = Math.max(1, Math.ceil(metrics.words / 180)) + ' min';
+
+      // Book totals
+      const book = getActiveBook();
+      let totalWords = 0, totalChars = 0;
+      if (book) {
+        book.chapters.forEach(c => {
+          const m = countTextMetrics(c.content);
+          totalWords += m.words;
+          totalChars += m.charsWithSpaces;
+        });
+      }
+      document.getElementById('sidebar-book-words').textContent = totalWords.toLocaleString();
+      document.getElementById('sidebar-book-chars').textContent = totalChars.toLocaleString();
+    }
+
+    // ==========================================
+    // 5. VOICE DICTATION (MALAYALAM & ENGLISH)
+    // ==========================================
+    let recognition = null;
+    let isDictating = false;
+
+    function toggleDictation() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        return alert('നിങ്ങളുടെ ബ്രൗസറിൽ Voice Dictation പിന്തുണയ്ക്കുന്നില്ല. ദയവായി Google Chrome ഉപയോഗിക്കുക.');
+      }
+
+      if (isDictating) {
+        recognition.stop();
+        return;
+      }
+
+      recognition = new SpeechRecognition();
+      recognition.lang = document.getElementById('dictate-lang').value;
+      recognition.continuous = true;
+      recognition.interimResults = false;
+
+      recognition.onstart = () => {
+        isDictating = true;
+        document.getElementById('btn-dictate').classList.add('bg-rose-500', 'text-white');
+        document.getElementById('dictate-label').textContent = 'Listening...';
+      };
+
+      recognition.onresult = (event) => {
+        let transcript = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          if (event.results[i].isFinal) {
+            transcript += event.results[i][0].transcript + ' ';
+          }
+        }
+        if (transcript) {
+          const textarea = document.getElementById('chapter-content-input');
+          const needsSpace = textarea.value.length > 0 && !textarea.value.endsWith(' ') && !textarea.value.endsWith('\n');
+          textarea.value += (needsSpace ? ' ' : '') + transcript;
+          handleEditorInput();
+        }
+      };
+
+      recognition.onerror = () => stopDictationUI();
+      recognition.onend = () => stopDictationUI();
+      recognition.start();
+    }
+
+    function stopDictationUI() {
+      isDictating = false;
+      document.getElementById('btn-dictate').classList.remove('bg-rose-500', 'text-white');
+      document.getElementById('dictate-label').textContent = 'Dictate';
+    }
+
+    // ==========================================
+    // 6. RENDERING & UI CONTROLS
+    // ==========================================
+    function renderAll(preserveCursor) {
+      const bookSelect = document.getElementById('book-select');
+      bookSelect.innerHTML = appData.books.map(b => 
+        `<option value="${b.id}" ${b.id === appData.activeBookId ? 'selected' : ''}>${escapeHtml(b.title)}</option>`
+      ).join('');
+
+      renderChapterList();
+
+      const chap = getActiveChapter();
+      const titleInput = document.getElementById('chapter-title-input');
+      const contentInput = document.getElementById('chapter-content-input');
+
+      if (chap) {
+        if (!preserveCursor || document.activeElement !== titleInput) {
+          titleInput.value = chap.title || '';
+        }
+        if (!preserveCursor || document.activeElement !== contentInput) {
+          contentInput.value = chap.content || '';
+        }
+        document.getElementById('chapter-status').value = chap.status || 'Draft';
+      }
+
+      const book = getActiveBook();
+      if (book) {
+        document.getElementById('book-notes-input').value = book.notes || '';
+        renderSnapshots();
+      }
+
+      updateLiveCounters();
+    }
+
+    function renderChapterList() {
+      const book = getActiveBook();
+      const listEl = document.getElementById('chapter-list');
+      if (!book) return;
+      document.getElementById('chapter-count').textContent = book.chapters.length;
+
+      listEl.innerHTML = book.chapters.map((c, idx) => {
+        const isActive = c.id === appData.activeChapterId;
+        const m = countTextMetrics(c.content);
+        const statusDot = c.status === 'Final' ? 'bg-emerald-400' : c.status === 'Revision' ? 'bg-blue-400' : 'bg-amber-400';
+        return `
+          <div onclick="selectChapter('${c.id}')" class="group p-2.5 rounded-xl border cursor-pointer transition ${isActive ? 'bg-amber-500/15 border-amber-500/50' : 'bg-card/60 border-transparent hover:border-theme'}">
+            <div class="flex items-center justify-between gap-1">
+              <div class="flex items-center gap-2 truncate">
+                <span class="w-2 h-2 rounded-full shrink-0 ${statusDot}"></span>
+                <span class="text-xs font-semibold truncate">${escapeHtml(c.title || 'Untitled Chapter')}</span>
+              </div>
+              <div class="flex items-center gap-0.5 opacity-80 sm:opacity-0 group-hover:opacity-100">
+                <button onclick="moveChapter(${idx}, -1, event)" class="p-1 hover:text-amber-400" title="Move Up">↑</button>
+                <button onclick="moveChapter(${idx}, 1, event)" class="p-1 hover:text-amber-400" title="Move Down">↓</button>
+                <button onclick="deleteChapter('${c.id}', event)" class="p-1 hover:text-rose-400" title="Delete">×</button>
+              </div>
+            </div>
+            <div class="flex items-center justify-between mt-1 text-[10px] text-muted pl-4">
+              <span>${m.words} words • ${m.charsWithSpaces} letters</span>
+              <span>${c.status || 'Draft'}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ==========================================
+    // 7. STATS, TOOLKIT & PDF EXPORT / SHARE
+    // ==========================================
+    function openStatsModal() {
+      const book = getActiveBook();
+      if (!book) return;
+      let totalWords = 0, totalLetters = 0, totalNoSpace = 0;
+
+      const rows = book.chapters.map((c, i) => {
+        const m = countTextMetrics(c.content);
+        totalWords += m.words;
+        totalLetters += m.charsWithSpaces;
+        totalNoSpace += m.charsNoSpaces;
+        return `
+          <tr>
+            <td class="p-2.5 text-muted">${i + 1}</td>
+            <td class="p-2.5 font-medium">${escapeHtml(c.title)}</td>
+            <td class="p-2.5"><span class="px-2 py-0.5 rounded-full bg-card border border-theme text-[10px]">${c.status || 'Draft'}</span></td>
+            <td class="p-2.5 text-right font-semibold text-amber-500">${m.words.toLocaleString()}</td>
+            <td class="p-2.5 text-right">${m.charsWithSpaces.toLocaleString()}</td>
+          </tr>
+        `;
+      }).join('');
+
+      document.getElementById('stats-summary-cards').innerHTML = `
+        <div class="bg-card p-3 rounded-xl border border-theme">
+          <div class="text-[11px] text-muted">Total Words</div>
+          <div class="text-lg font-bold text-amber-500">${totalWords.toLocaleString()}</div>
+        </div>
+        <div class="bg-card p-3 rounded-xl border border-theme">
+          <div class="text-[11px] text-muted">Total Letters</div>
+          <div class="text-lg font-bold">${totalLetters.toLocaleString()}</div>
+        </div>
+        <div class="bg-card p-3 rounded-xl border border-theme">
+          <div class="text-[11px] text-muted">Letters (No Spaces)</div>
+          <div class="text-lg font-bold">${totalNoSpace.toLocaleString()}</div>
+        </div>
+      `;
+      document.getElementById('stats-table-body').innerHTML = rows;
+      openModal('modal-stats');
+    }
+
+    function saveBookNotes(val) {
+      const book = getActiveBook();
+      if (!book) return;
+      book.notes = val;
+      clearTimeout(saveTimeout);
+      saveTimeout = setTimeout(() => pushToCloud(), 800);
+    }
+
+    function createSnapshot() {
+      const book = getActiveBook();
+      if (!book) return;
+      if (!book.snapshots) book.snapshots = [];
+      book.snapshots.unshift({
+        id: 'snap-' + Date.now(),
+        date: new Date().toLocaleString(),
+        chapters: JSON.parse(JSON.stringify(book.chapters))
+      });
+      if (book.snapshots.length > 10) book.snapshots.pop();
+      renderSnapshots();
+      pushToCloud();
+    }
+
+    function renderSnapshots() {
+      const book = getActiveBook();
+      const el = document.getElementById('snapshot-list');
+      if (!book || !book.snapshots || book.snapshots.length === 0) {
+        el.innerHTML = '<div class="text-muted italic">No manual snapshots saved yet.</div>';
+        return;
+      }
+      el.innerHTML = book.snapshots.map((s, idx) => `
+        <div class="flex items-center justify-between p-2 rounded-lg bg-card border border-theme">
+          <span>Snapshot #${book.snapshots.length - idx} (${s.date})</span>
+          <button onclick="restoreSnapshot(${idx})" class="text-amber-400 hover:underline font-semibold">Restore</button>
+        </div>
+      `).join('');
+    }
+
+    function restoreSnapshot(idx) {
+      const book = getActiveBook();
+      if (!confirm('ഈ സ്നാപ്പ്ഷോട്ടിലേക്ക് കഥ റീസ്റ്റോർ ചെയ്യണമോ?')) return;
+      book.chapters = JSON.parse(JSON.stringify(book.snapshots[idx].chapters));
+      appData.activeChapterId = book.chapters[0]?.id;
+      renderAll(false);
+      pushToCloud();
+      closeModal('modal-toolkit');
+    }
+
+    function openPdfModal() {
+      openModal('modal-pdf');
+    }
+
+    function buildBookHtmlForPdf(scope) {
+      const book = getActiveBook();
+      const chapters = scope === 'current' ? [getActiveChapter()] : book.chapters;
+      
+      let tocHtml = '';
+      if (scope === 'full') {
+        tocHtml = `
+          <div class="page-break" style="padding: 40px 0;">
+            <h2 style="font-size: 22px; border-bottom: 2px solid #333; padding-bottom: 8px; margin-bottom: 20px;">ഉള്ളടക്കം (Table of Contents)</h2>
+            <ul style="list-style: none; padding: 0; line-height: 2;">
+              ${chapters.map((c, i) => `<li><strong>${i + 1}.</strong> ${escapeHtml(c.title)}</li>`).join('')}
+            </ul>
+          </div>
+        `;
+      }
+
+      const chaptersHtml = chapters.map((c, i) => `
+        <div class="${scope === 'full' ? 'page-break' : ''}" style="padding-top: 20px;">
+          <h2 style="font-size: 22px; font-weight: bold; margin-bottom: 16px; color: #111;">${escapeHtml(c.title)}</h2>
+          <div style="font-size: 15px; line-height: 1.9; white-space: pre-wrap; text-align: justify;">${escapeHtml(c.content)}</div>
+        </div>
+      `).join('');
+
+      return `
+        <div style="text-align: center; padding: 120px 20px 80px;">
+          <div style="font-size: 13px; letter-spacing: 3px; text-transform: uppercase; color: #666; margin-bottom: 16px;">MANUSCRIPT EDITION</div>
+          <h1 style="font-size: 36px; font-weight: bold; margin-bottom: 14px; color: #000;">${escapeHtml(book.title)}</h1>
+          <p style="font-size: 18px; color: #444;">By ${escapeHtml(book.author || 'Author')}</p>
+          <p style="font-size: 12px; color: #888; margin-top: 60px;">Generated via KathaStudio • ${new Date().toLocaleDateString()}</p>
+        </div>
+        ${tocHtml}
+        ${chaptersHtml}
+      `;
+    }
+
+    function exportToPdf() {
+      const scope = document.querySelector('input[name="pdf-scope"]:checked').value;
+      const printArea = document.getElementById('print-area');
+      printArea.innerHTML = buildBookHtmlForPdf(scope);
+      printArea.classList.remove('hidden');
+      closeModal('modal-pdf');
+      setTimeout(() => {
+        window.print();
+        printArea.classList.add('hidden');
+      }, 250);
+    }
+
+    async function shareStoryDirect() {
+      const scope = document.querySelector('input[name="pdf-scope"]:checked').value;
+      const book = getActiveBook();
+      const chapters = scope === 'current' ? [getActiveChapter()] : book.chapters;
+      const textPayload = `${book.title} (By ${book.author})\n\n` + 
+        chapters.map(c => `--- ${c.title} ---\n${c.content}`).join('\n\n');
+
+      // Generate downloadable HTML/Doc manuscript file for native sharing
+      const htmlDoc = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${book.title}</title></head><body style="font-family:serif;max-width:750px;margin:40px auto;line-height:1.8;">${buildBookHtmlForPdf(scope)}</body></html>`;
+      const file = new File([htmlDoc], `${book.title.replace(/\s+/g, '_')}.html`, { type: 'text/html' });
+
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            title: book.title,
+            text: `Read "${book.title}" written on KathaStudio`,
+            files: [file]
+          });
+          closeModal('modal-pdf');
+          return;
+        } catch (err) {}
+      }
+
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: book.title,
+            text: textPayload.slice(0, 3500)
+          });
+          closeModal('modal-pdf');
+          return;
+        } catch (err) {}
+      }
+
+      // Fallback: Print to PDF dialog
+      alert('PDF ആയി സേവ് ചെയ്ത് WhatsApp / Email വഴി അയക്കാൻ "Save as PDF" തിരഞ്ഞെടുക്കുക.');
+      exportToPdf();
+    }
+
+    // ==========================================
+    // 8. THEME, FONT & MODAL HELPERS
+    // ==========================================
+    function applyAppearance() {
+      document.body.className = `h-screen flex flex-col overflow-hidden select-none ${appData.theme === 'sepia' ? 'theme-sepia' : appData.theme === 'light' ? 'theme-light' : ''}`;
+      const titleEl = document.getElementById('chapter-title-input');
+      const contentEl = document.getElementById('chapter-content-input');
+      titleEl.className = `w-full bg-transparent text-2xl md:text-3xl font-bold focus:outline-none border-b border-transparent focus:border-amber-500/40 pb-2 ${appData.font}`;
+      contentEl.className = `w-full min-h-[62vh] bg-transparent resize-none focus:outline-none leading-relaxed ${appData.font}`;
+      contentEl.style.fontSize = appData.fontSize + 'px';
+      document.getElementById('font-select').value = appData.font;
+    }
+
+    function cycleTheme() {
+      const order = ['dark', 'sepia', 'light'];
+      appData.theme = order[(order.indexOf(appData.theme) + 1) % order.length];
+      localStorage.setItem('kathastudio_theme', appData.theme);
+      applyAppearance();
+    }
+
+    function changeEditorFont(font) {
+      appData.font = font;
+      localStorage.setItem('kathastudio_font', font);
+      applyAppearance();
+    }
+
+    function adjustFontSize(delta) {
+      appData.fontSize = Math.min(28, Math.max(14, appData.fontSize + delta));
+      localStorage.setItem('kathastudio_fontsize', appData.fontSize);
+      applyAppearance();
+    }
+
+    function openModal(id) {
+      const el = document.getElementById(id);
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      el.classList.add('hidden');
+      el.classList.remove('flex');
+    }
+
+    function toggleSidebar(force) {
+      const sb = document.getElementById('sidebar');
+      const bd = document.getElementById('sidebar-backdrop');
+      const open = typeof force === 'boolean' ? force : sb.classList.contains('-translate-x-full');
+      if (open) {
+        sb.classList.remove('-translate-x-full');
+        bd.classList.remove('hidden');
+      } else {
+        sb.classList.add('-translate-x-full');
+        bd.classList.add('hidden');
+      }
+    }
+
+    document.getElementById('btn-toggle-sidebar').addEventListener('click', () => toggleSidebar());
+
+    function escapeHtml(str) {
+      return (str || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    // Initialize Icons, Appearance & Firebase Cloud Sync
+    lucide.createIcons();
+    applyAppearance();
+    initCloudSync();
+  </script>
+</body>
+</html>
