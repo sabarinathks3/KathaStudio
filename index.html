@@ -1,0 +1,2065 @@
+<!DOCTYPE html>
+<html lang="ml">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>KathaStudio v3.1 | കഥാസ്റ്റുഡിയോ</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manjari:wght@400;700&family=Noto+Sans+Malayalam:wght@400;500;600;700&family=Noto+Serif+Malayalam:wght@400;600;700&display=swap" rel="stylesheet">
+
+  <!-- Firebase SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+  <style>
+    :root {
+      --bg-main: #0c0e12;
+      --bg-panel: #14171f;
+      --bg-card: #1c202b;
+      --text-main: #f3f4f6;
+      --text-muted: #9ca3af;
+      --border-color: #282d3b;
+      --accent: #f59e0b;
+    }
+    body.theme-sepia {
+      --bg-main: #f5efe6;
+      --bg-panel: #ebe2d3;
+      --bg-card: #fffaf0;
+      --text-main: #2c221e;
+      --text-muted: #6b5b52;
+      --border-color: #d6c8b4;
+      --accent: #b45309;
+    }
+    body.theme-light {
+      --bg-main: #ffffff;
+      --bg-panel: #f8fafc;
+      --bg-card: #f1f5f9;
+      --text-main: #0f172a;
+      --text-muted: #475569;
+      --border-color: #e2e8f0;
+      --accent: #d97706;
+    }
+
+    body {
+      background-color: var(--bg-main);
+      color: var(--text-main);
+      font-family: 'Inter', 'Noto Sans Malayalam', sans-serif;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+      transition: background-color 0.25s, color 0.25s;
+    }
+
+    .bg-panel { background-color: var(--bg-panel); }
+    .bg-card { background-color: var(--bg-card); }
+    .border-theme { border-color: var(--border-color); }
+    .text-muted { color: var(--text-muted); }
+
+    .font-serif-ml { font-family: 'Noto Serif Malayalam', Georgia, serif; }
+    .font-manjari { font-family: 'Manjari', 'Noto Sans Malayalam', sans-serif; }
+    .font-sans-ml { font-family: 'Noto Sans Malayalam', 'Inter', sans-serif; }
+
+    /* Rich Text Editor */
+    #chapter-editor {
+      outline: none;
+      min-height: 54vh;
+      line-height: 1.9;
+      word-break: break-word;
+    }
+    #chapter-editor:empty:before {
+      content: attr(data-placeholder);
+      color: var(--text-muted);
+      opacity: 0.6;
+      pointer-events: none;
+    }
+    #chapter-editor blockquote {
+      border-left: 3px solid var(--accent);
+      padding-left: 1rem;
+      margin: 1rem 0;
+      font-style: italic;
+      opacity: 0.9;
+    }
+
+    /* Read-Only Mode Restrictions */
+    body.readonly-mode .author-only {
+      display: none !important;
+    }
+
+    /* Zen Mode */
+    body.zen-mode header,
+    body.zen-mode #sidebar,
+    body.zen-mode #editor-toolbar,
+    body.zen-mode footer,
+    body.zen-mode #chapter-feedback-section {
+      display: none !important;
+    }
+    body.zen-mode #exit-zen-btn {
+      display: flex !important;
+    }
+
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(156, 163, 175, 0.3); border-radius: 3px; }
+  </style>
+</head>
+<body class="h-[100dvh] flex flex-col overflow-hidden">
+
+  <!-- Exit Zen Mode Floating Button -->
+  <button id="exit-zen-btn" onclick="toggleZenMode()" class="hidden fixed top-4 right-4 z-50 px-3 py-1.5 rounded-full bg-amber-500 text-slate-950 font-bold text-xs shadow-lg items-center gap-1.5" style="margin-top: env(safe-area-inset-top);">
+    <i data-lucide="minimize-2" class="w-3.5 h-3.5"></i> Exit Zen Mode
+  </button>
+
+  <!-- Read-Only Reader Banner -->
+  <div id="readonly-banner" class="hidden bg-indigo-600 text-white px-3 py-1.5 text-[11px] flex items-center justify-between shrink-0 z-40">
+    <div class="flex items-center gap-1.5 font-medium">
+      <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+      <span>Reader Preview • Expires: <strong id="readonly-expiry-label">--</strong></span>
+    </div>
+    <button onclick="exitReaderMode()" class="underline font-bold text-[10px]">Exit Reader</button>
+  </div>
+
+  <!-- Solid Top Navigation Bar -->
+  <header class="bg-panel border-b border-theme px-3 md:px-5 py-2.5 flex items-center justify-between shrink-0 z-30 shadow-sm">
+    <div class="flex items-center gap-2">
+      <button id="btn-toggle-sidebar" class="p-2 rounded-lg bg-card border border-theme lg:hidden" title="Books & Chapters">
+        <i data-lucide="menu" class="w-4 h-4"></i>
+      </button>
+      <div class="flex items-center gap-2">
+        <div class="w-8 h-8 rounded-lg bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-500 shrink-0">
+          <i data-lucide="feather" class="w-4 h-4"></i>
+        </div>
+        <div>
+          <h1 class="font-bold text-sm tracking-tight leading-none">KathaStudio</h1>
+          <div class="flex items-center gap-1.5 mt-1">
+            <span id="sync-dot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+            <span id="sync-status-text" class="text-[10px] text-muted font-medium">Connecting...</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Header Quick Actions -->
+    <div class="flex items-center gap-1.5">
+      <button onclick="openSyncModal()" class="p-2 sm:px-2.5 sm:py-1.5 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-xs font-medium flex items-center gap-1" title="Sync & 24h Reader Share">
+        <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
+        <span class="hidden sm:inline">Share</span>
+      </button>
+
+      <button onclick="openReviewsDashboard()" class="relative p-2 sm:px-2.5 sm:py-1.5 rounded-lg bg-rose-500/15 text-rose-300 border border-rose-500/30 text-xs font-medium flex items-center gap-1" title="Reader Reviews & Reactions">
+        <i data-lucide="message-square-heart" class="w-3.5 h-3.5"></i>
+        <span class="hidden md:inline">Reviews</span>
+        <span id="total-reviews-badge" class="hidden px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[9px] font-bold">0</span>
+      </button>
+
+      <button onclick="openCharacterModal()" class="p-2 sm:px-2.5 sm:py-1.5 rounded-lg bg-purple-500/15 text-purple-300 border border-purple-500/30 text-xs font-medium flex items-center gap-1" title="Characters & Chapter Finder">
+        <i data-lucide="users" class="w-3.5 h-3.5"></i>
+        <span class="hidden md:inline">Characters</span>
+      </button>
+
+      <button onclick="openStatsModal()" class="p-2 sm:px-2.5 sm:py-1.5 rounded-lg bg-card border border-theme text-xs font-medium flex items-center gap-1" title="Word Count & Daily Goal">
+        <i data-lucide="bar-chart-2" class="w-3.5 h-3.5 text-amber-500"></i>
+        <span class="hidden lg:inline">Stats</span>
+      </button>
+
+      <button onclick="openCoverModal()" class="author-only p-2 sm:px-2.5 sm:py-1.5 rounded-lg bg-card border border-theme text-xs font-medium flex items-center gap-1" title="Book Cover Designer">
+        <i data-lucide="book-open" class="w-3.5 h-3.5 text-sky-400"></i>
+        <span class="hidden lg:inline">Cover</span>
+      </button>
+
+      <button onclick="openPdfModal()" class="author-only px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs flex items-center gap-1 shadow-sm">
+        <i data-lucide="file-down" class="w-3.5 h-3.5"></i>
+        <span>PDF</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 flex overflow-hidden relative">
+
+    <!-- Left Sidebar -->
+    <aside id="sidebar" class="w-72 bg-panel border-r border-theme flex flex-col shrink-0 absolute lg:static inset-y-0 left-0 z-40 transform -translate-x-full lg:translate-x-0 transition-transform duration-200">
+      <!-- Book Switcher -->
+      <div class="p-3 border-b border-theme">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-muted">Books / പുസ്തകങ്ങൾ</span>
+          <button onclick="createNewBook()" class="author-only text-xs text-amber-500 hover:underline flex items-center gap-0.5 font-semibold">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i> New Book
+          </button>
+        </div>
+        <div class="flex gap-1.5">
+          <select id="book-select" onchange="selectBook(this.value)" class="flex-1 bg-card border border-theme rounded-lg px-2.5 py-1.5 text-xs font-semibold focus:outline-none focus:border-amber-500"></select>
+          <button onclick="editBookDetails()" class="author-only p-1.5 rounded-lg bg-card border border-theme text-muted" title="Edit Book Info">
+            <i data-lucide="settings-2" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Add Section Buttons -->
+      <div class="p-2.5 border-b border-theme space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold text-muted">Manuscript Structure</span>
+          <span id="chapter-count" class="text-[10px] px-1.5 py-0.5 rounded bg-card text-amber-500 font-bold">0</span>
+        </div>
+        <div class="author-only grid grid-cols-3 gap-1">
+          <button onclick="addSection('prologue')" class="py-1.5 px-1 rounded bg-sky-500/15 text-sky-400 border border-sky-500/30 text-[10px] font-semibold hover:bg-sky-500/25">+ Prologue</button>
+          <button onclick="addSection('chapter')" class="py-1.5 px-1 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[10px] font-semibold hover:bg-amber-500/25">+ Chapter</button>
+          <button onclick="addSection('epilogue')" class="py-1.5 px-1 rounded bg-purple-500/15 text-purple-300 border border-purple-500/30 text-[10px] font-semibold hover:bg-purple-500/25">+ Epilogue</button>
+        </div>
+      </div>
+
+      <!-- Sections List -->
+      <div id="chapter-list" class="flex-1 overflow-y-auto p-2 space-y-1"></div>
+
+      <!-- Daily Word Goal & Book Summary -->
+      <div class="p-3 border-t border-theme bg-card/60 text-xs space-y-2">
+        <div class="author-only">
+          <div class="flex justify-between text-[11px] mb-1">
+            <span class="text-muted">Daily Goal: <strong id="goal-progress-text" class="text-amber-400">0 / 500</strong></span>
+            <button onclick="setDailyGoal()" class="text-[10px] text-amber-500 underline">Edit</button>
+          </div>
+          <div class="w-full h-1.5 bg-black/30 rounded-full overflow-hidden">
+            <div id="goal-progress-bar" class="h-full bg-amber-500 transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+        <div class="flex justify-between text-[11px] pt-1 border-t border-theme">
+          <span class="text-muted">Book Total:</span>
+          <span><strong id="sidebar-book-words" class="text-amber-500">0</strong> words • <strong id="sidebar-book-chars">0</strong> letters</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Mobile Backdrop -->
+    <div id="sidebar-backdrop" onclick="toggleSidebar(false)" class="fixed inset-0 bg-black/60 z-30 hidden lg:hidden"></div>
+
+    <!-- Main Editor & Reader Area -->
+    <main class="flex-1 flex flex-col overflow-hidden">
+      <!-- Toolbar -->
+      <div id="editor-toolbar" class="bg-panel border-b border-theme px-2.5 md:px-5 py-1.5 flex items-center justify-between gap-2 shrink-0 overflow-x-auto">
+        <div class="flex items-center gap-1 shrink-0">
+          <!-- Author Formatting Tools -->
+          <div class="author-only flex items-center gap-1">
+            <button onmousedown="event.preventDefault(); formatText('bold')" class="w-7 h-7 rounded bg-card border border-theme hover:border-amber-500 font-bold text-xs flex items-center justify-center" title="Bold Selected Text">B</button>
+            <button onmousedown="event.preventDefault(); formatText('italic')" class="w-7 h-7 rounded bg-card border border-theme hover:border-amber-500 italic font-serif text-xs flex items-center justify-center" title="Italic Selected Text">I</button>
+            <button onmousedown="event.preventDefault(); formatText('underline')" class="w-7 h-7 rounded bg-card border border-theme hover:border-amber-500 underline text-xs flex items-center justify-center" title="Underline Selected Text">U</button>
+            <button onmousedown="event.preventDefault(); formatQuote()" class="w-7 h-7 rounded bg-card border border-theme hover:border-amber-500 text-xs flex items-center justify-center" title="Blockquote">”</button>
+            <button onmousedown="event.preventDefault(); insertSceneDivider()" class="px-2 h-7 rounded bg-card border border-theme hover:border-amber-500 text-[11px] font-semibold" title="Insert Scene Divider">❖</button>
+            <div class="h-4 w-[1px] bg-theme mx-1"></div>
+          </div>
+
+          <!-- Audiobook Read Aloud -->
+          <button id="btn-audiobook" onclick="toggleAudiobook()" class="flex items-center gap-1 px-2.5 h-7 rounded bg-sky-500/15 text-sky-400 border border-sky-500/30 text-xs font-medium" title="Listen as Audiobook">
+            <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+            <span id="audiobook-label">Listen</span>
+          </button>
+          <select id="audio-speed-select" class="bg-card border border-theme rounded px-1.5 h-7 text-[11px] focus:outline-none" title="Reading Speed">
+            <option value="0.85">0.85x</option>
+            <option value="1.0" selected>1.0x</option>
+            <option value="1.15">1.15x</option>
+          </select>
+
+          <!-- Voice Dictate (Author Only) -->
+          <div class="author-only flex items-center gap-1">
+            <div class="h-4 w-[1px] bg-theme mx-1"></div>
+            <button id="btn-dictate" onclick="toggleDictation()" class="flex items-center gap-1 px-2.5 h-7 rounded bg-rose-500/15 text-rose-400 border border-rose-500/30 text-xs font-medium" title="Voice Typing">
+              <i data-lucide="mic" class="w-3.5 h-3.5"></i>
+              <span id="dictate-label">Dictate</span>
+            </button>
+            <select id="dictate-lang" class="bg-card border border-theme rounded px-1.5 h-7 text-[11px] focus:outline-none">
+              <option value="ml-IN">ML</option>
+              <option value="en-IN">EN</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Font, Theme & Zen Controls -->
+        <div class="flex items-center gap-1 shrink-0">
+          <select id="font-select" onchange="changeEditorFont(this.value)" class="bg-card border border-theme rounded px-2 h-7 text-[11px] focus:outline-none">
+            <option value="font-serif-ml">Noto Serif</option>
+            <option value="font-manjari">Manjari</option>
+            <option value="font-sans-ml">Noto Sans</option>
+          </select>
+          <button onclick="adjustFontSize(-1)" class="px-1.5 h-7 rounded bg-card border border-theme text-[11px] font-bold">A-</button>
+          <button onclick="adjustFontSize(1)" class="px-1.5 h-7 rounded bg-card border border-theme text-[11px] font-bold">A+</button>
+          <button onclick="cycleTheme()" class="p-1.5 h-7 rounded bg-card border border-theme text-muted" title="Switch Theme">
+            <i data-lucide="sun-moon" class="w-3.5 h-3.5"></i>
+          </button>
+          <button onclick="toggleZenMode()" class="p-1.5 h-7 rounded bg-card border border-theme text-muted" title="Distraction-Free Zen Mode">
+            <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Writing / Reading Canvas + Chapter Feedback Box -->
+      <div class="flex-1 overflow-y-auto px-4 sm:px-8 md:px-16 lg:px-28 py-6">
+        <div class="max-w-3xl mx-auto space-y-5">
+          <div class="flex items-center justify-between gap-2">
+            <span id="section-type-badge" class="text-[10px] uppercase tracking-wider font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-500">Chapter</span>
+            <select id="chapter-status" onchange="updateChapterStatus(this.value)" class="author-only bg-card border border-theme rounded px-2 py-0.5 text-[11px] focus:outline-none">
+              <option value="Draft">🟡 Draft</option>
+              <option value="Revision">🔵 Revision</option>
+              <option value="Final">🟢 Final</option>
+            </select>
+          </div>
+
+          <input id="chapter-title-input" type="text" placeholder="അധ്യായത്തിന്റെ പേര്..." oninput="handleEditorInput()" class="w-full bg-transparent text-2xl md:text-3xl font-bold focus:outline-none border-b border-theme/50 pb-2 font-serif-ml" />
+
+          <!-- Rich Text ContentEditable Area -->
+          <div id="chapter-editor" contenteditable="true" data-placeholder="നിങ്ങളുടെ കഥ ഇവിടെ എഴുതിത്തുടങ്ങൂ... വാക്കുകൾ സെലക്ട് ചെയ്ത് Bold / Italic ആക്കാം..." oninput="handleEditorInput()" class="font-serif-ml text-lg"></div>
+
+          <!-- ================================================= -->
+          <!-- INLINE READER REACTIONS & FEEDBACK SECTION        -->
+          <!-- ================================================= -->
+          <div id="chapter-feedback-section" class="mt-10 pt-6 border-t border-theme space-y-4 pb-8">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <h3 class="text-sm font-bold flex items-center gap-1.5 text-rose-400">
+                <i data-lucide="message-square-heart" class="w-4 h-4"></i> Reader Reactions & Feedback
+              </h3>
+              <div id="chapter-avg-rating" class="text-xs text-amber-400 font-semibold"></div>
+            </div>
+
+            <!-- Quick Emoji Reactions Bar -->
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="sendQuickReaction('🔥')" class="px-3 py-1.5 rounded-full bg-card border border-theme hover:border-amber-500 text-xs flex items-center gap-1.5 transition">
+                <span>🔥</span> <span class="text-[11px]">ഗംഭീരം</span> <strong id="react-count-fire" class="text-amber-400">0</strong>
+              </button>
+              <button onclick="sendQuickReaction('❤️')" class="px-3 py-1.5 rounded-full bg-card border border-theme hover:border-rose-500 text-xs flex items-center gap-1.5 transition">
+                <span>❤️</span> <span class="text-[11px]">ഹൃദയസ്പർശി</span> <strong id="react-count-heart" class="text-rose-400">0</strong>
+              </button>
+              <button onclick="sendQuickReaction('😮')" class="px-3 py-1.5 rounded-full bg-card border border-theme hover:border-sky-500 text-xs flex items-center gap-1.5 transition">
+                <span>😮</span> <span class="text-[11px]">ട്വിസ്റ്റ്</span> <strong id="react-count-wow" class="text-sky-400">0</strong>
+              </button>
+              <button onclick="sendQuickReaction('😢')" class="px-3 py-1.5 rounded-full bg-card border border-theme hover:border-indigo-500 text-xs flex items-center gap-1.5 transition">
+                <span>😢</span> <span class="text-[11px]">വൈകാരികം</span> <strong id="react-count-sad" class="text-indigo-400">0</strong>
+              </button>
+              <button onclick="sendQuickReaction('👏')" class="px-3 py-1.5 rounded-full bg-card border border-theme hover:border-emerald-500 text-xs flex items-center gap-1.5 transition">
+                <span>👏</span> <span class="text-[11px]">ക്ലാസ്</span> <strong id="react-count-clap" class="text-emerald-400">0</strong>
+              </button>
+            </div>
+
+            <!-- Reader Comment & Star Rating Submission Box (Visible to Readers) -->
+            <div id="reader-comment-form" class="bg-card p-3.5 rounded-xl border border-theme space-y-2.5">
+              <div class="flex items-center justify-between flex-wrap gap-2">
+                <span class="text-xs font-semibold text-muted">ഈ അധ്യായത്തെക്കുറിച്ചുള്ള നിങ്ങളുടെ അഭിപ്രായം രേഖപ്പെടുത്തൂ:</span>
+                <div class="flex items-center gap-1" id="star-rating-picker">
+                  <button type="button" onclick="selectStarRating(1)" class="star-btn text-lg text-amber-400">★</button>
+                  <button type="button" onclick="selectStarRating(2)" class="star-btn text-lg text-amber-400">★</button>
+                  <button type="button" onclick="selectStarRating(3)" class="star-btn text-lg text-amber-400">★</button>
+                  <button type="button" onclick="selectStarRating(4)" class="star-btn text-lg text-amber-400">★</button>
+                  <button type="button" onclick="selectStarRating(5)" class="star-btn text-lg text-amber-400">★</button>
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <input id="reader-name-input" type="text" placeholder="നിങ്ങളുടെ പേര് (Name)" class="bg-black/20 border border-theme rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-amber-500" />
+                <input id="reader-comment-input" type="text" placeholder="അഭിപ്രായം ഇവിടെ എഴുതൂ..." class="sm:col-span-2 bg-black/20 border border-theme rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-amber-500" />
+              </div>
+              <div class="flex justify-end">
+                <button onclick="submitReaderFeedback()" class="px-4 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs flex items-center gap-1.5">
+                  <i data-lucide="send" class="w-3.5 h-3.5"></i> Send Feedback
+                </button>
+              </div>
+            </div>
+
+            <!-- List of Comments for Current Chapter -->
+            <div id="chapter-comments-list" class="space-y-2"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Live Counters -->
+      <footer class="h-8 bg-panel border-t border-theme px-3 md:px-5 flex items-center justify-between text-[11px] text-muted shrink-0">
+        <div class="flex items-center gap-3 md:gap-5">
+          <span>Words: <strong id="stat-words" class="text-amber-500">0</strong></span>
+          <span>Letters: <strong id="stat-chars">0</strong></span>
+          <span class="hidden sm:inline">No-Space: <strong id="stat-chars-nospace">0</strong></span>
+          <span class="hidden md:inline">Read: <strong id="stat-readtime">1 min</strong></span>
+        </div>
+        <span id="last-saved-time">Cloud Ready</span>
+      </footer>
+    </main>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL: Reader Reviews & Reactions Dashboard               -->
+  <!-- ========================================================= -->
+  <div id="modal-reviews" class="fixed inset-0 bg-black/75 z-50 hidden items-center justify-center p-4">
+    <div class="bg-panel border border-theme rounded-2xl max-w-2xl w-full p-5 space-y-4 shadow-2xl max-h-[85vh] flex flex-col">
+      <div class="flex items-center justify-between">
+        <h2 class="font-bold text-base flex items-center gap-2">
+          <i data-lucide="message-square-heart" class="w-5 h-5 text-rose-400"></i> Reader Reviews & Reactions Dashboard
+        </h2>
+        <button onclick="closeModal('modal-reviews')" class="text-muted hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div id="reviews-dashboard-summary" class="grid grid-cols-3 gap-2.5"></div>
+      <div id="reviews-dashboard-list" class="flex-1 overflow-y-auto space-y-2.5 pr-1"></div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL: Sync & 24-Hour Read-Only Reader Code Manager       -->
+  <!-- ========================================================= -->
+  <div id="modal-sync" class="fixed inset-0 bg-black/75 z-50 hidden items-center justify-center p-4">
+    <div class="bg-panel border border-theme rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h2 class="font-bold text-base flex items-center gap-2">
+          <i data-lucide="share-2" class="w-5 h-5 text-emerald-400"></i> Sync & Reader Access
+        </h2>
+        <button onclick="closeModal('modal-sync')" class="text-muted hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+
+      <!-- Author Sync Section -->
+      <div class="author-only bg-card p-3 rounded-xl border border-theme space-y-2">
+        <div class="text-[10px] uppercase tracking-wider text-amber-400 font-bold">1. Author Cloud Sync (Full Edit Access)</div>
+        <div class="flex gap-2">
+          <input id="sync-code-display" type="text" readonly class="flex-1 bg-black/20 border border-theme rounded-lg px-3 py-1.5 text-xs font-mono text-amber-400" />
+          <button onclick="copySyncCode()" class="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs">Copy</button>
+        </div>
+      </div>
+
+      <!-- 24-Hour Read-Only Pass Generator -->
+      <div class="author-only bg-card p-3 rounded-xl border border-indigo-500/40 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] uppercase tracking-wider text-indigo-400 font-bold">2. Share with Readers (24-Hr Read-Only)</span>
+          <span class="text-[10px] text-muted">Auto-expires in 24h</span>
+        </div>
+        <p class="text-[11px] text-muted leading-relaxed">
+          സുഹൃത്തുക്കൾക്ക് വായിക്കാനും ഓരോ അധ്യായത്തിന്റെയും താഴെ റേറ്റിംഗും അഭിപ്രായവും രേഖപ്പെടുത്താനും 24 മണിക്കൂർ വാലിഡിറ്റിയുള്ള കോഡ് നിർമ്മിക്കാം:
+        </p>
+        <div id="active-reader-pass-box" class="hidden p-2.5 rounded-lg bg-black/30 border border-indigo-500/30 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono font-bold text-indigo-300" id="reader-pass-code-text">read-xxxxxx</span>
+            <button onclick="copyReaderPass()" class="px-2 py-1 rounded bg-indigo-500 text-white text-[10px] font-bold">Copy Code</button>
+          </div>
+          <div class="flex items-center justify-between text-[10px] text-muted">
+            <span id="reader-pass-expiry-text">Expires: --</span>
+            <button onclick="revokeReaderPass()" class="text-rose-400 hover:underline font-semibold">Revoke Now</button>
+          </div>
+        </div>
+        <button onclick="generateReaderPass()" class="w-full py-2 rounded-lg bg-indigo-500 hover:bg-indigo-600 text-white font-bold text-xs">
+          + Generate New 24-Hour Reader Code
+        </button>
+      </div>
+
+      <!-- Connect / Enter Reader or Sync Code -->
+      <div class="bg-card p-3 rounded-xl border border-theme space-y-2">
+        <label class="text-[10px] uppercase tracking-wider text-emerald-400 font-bold">Enter Author Sync Code or 24-Hr Reader Code</label>
+        <div class="flex gap-2">
+          <input id="sync-code-input" type="text" placeholder="studio-xxxx or read-xxxx" class="flex-1 bg-black/20 border border-theme rounded-lg px-3 py-1.5 text-xs font-mono" />
+          <button onclick="connectAnyCode()" class="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-bold text-xs">Open</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL: Smart Character Bible & Chapter Occurrence Finder  -->
+  <!-- ========================================================= -->
+  <div id="modal-characters" class="fixed inset-0 bg-black/75 z-50 hidden items-center justify-center p-4">
+    <div class="bg-panel border border-theme rounded-2xl max-w-2xl w-full p-5 space-y-4 shadow-2xl max-h-[88vh] flex flex-col">
+      <div class="flex items-center justify-between">
+        <h2 class="font-bold text-base flex items-center gap-2">
+          <i data-lucide="users" class="w-5 h-5 text-purple-400"></i> Characters & Chapter Tracker
+        </h2>
+        <button onclick="closeModal('modal-characters')" class="text-muted hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+
+      <div class="author-only bg-card p-3 rounded-xl border border-theme space-y-2">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <input id="char-name-input" type="text" placeholder="പേര് (ഉദാ: വിഷ്ണു)" class="bg-black/20 border border-theme rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-purple-400" />
+          <input id="char-role-input" type="text" placeholder="Role (ഉദാ: നായകൻ / അച്ഛൻ)" class="bg-black/20 border border-theme rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-purple-400" />
+          <button onclick="addCharacter()" class="py-1.5 px-3 rounded-lg bg-purple-500 hover:bg-purple-600 text-white font-semibold text-xs">+ Add Character</button>
+        </div>
+        <input id="char-desc-input" type="text" placeholder="കഥാപാത്രത്തെക്കുറിച്ചുള്ള കുറിപ്പുകൾ..." class="w-full bg-black/20 border border-theme rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-purple-400" />
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 flex-1 overflow-y-auto">
+        <div id="character-list-container" class="space-y-2 overflow-y-auto pr-1"></div>
+        <div id="character-detail-box" class="bg-card border border-theme rounded-xl p-3.5 space-y-2">
+          <div class="text-xs text-muted italic">ഒരു കഥാപാത്രത്തിന്റെ പേരിൽ ക്ലിക്ക് ചെയ്യുമ്പോൾ ആ കഥാപാത്രം ഏതൊക്കെ അധ്യായങ്ങളിൽ വന്നിട്ടുണ്ടെന്ന് ഇവിടെ കാണാം.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL: Cover Page Designer                                -->
+  <!-- ========================================================= -->
+  <div id="modal-cover" class="fixed inset-0 bg-black/75 z-50 hidden items-center justify-center p-4">
+    <div class="bg-panel border border-theme rounded-2xl max-w-xl w-full p-5 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h2 class="font-bold text-base flex items-center gap-2">
+          <i data-lucide="book-open" class="w-5 h-5 text-sky-400"></i> Novel Cover Page Designer
+        </h2>
+        <button onclick="closeModal('modal-cover')" class="text-muted hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+        <div id="cover-preview-card" class="aspect-[2/3] w-44 mx-auto rounded-xl shadow-xl border border-white/15 flex flex-col justify-between p-5 text-center relative overflow-hidden" style="background: linear-gradient(135deg, #1e1b4b, #31102f);">
+          <img id="cover-preview-img" class="hidden absolute inset-0 w-full h-full object-cover" />
+          <div class="relative z-10">
+            <div id="cover-preview-tagline" class="text-[9px] uppercase tracking-widest text-amber-300/90">A MALAYALAM NOVEL</div>
+          </div>
+          <div class="relative z-10 my-auto">
+            <h3 id="cover-preview-title" class="text-lg font-bold text-white font-serif-ml leading-snug drop-shadow">പുസ്തകത്തിന്റെ പേര്</h3>
+          </div>
+          <div class="relative z-10">
+            <div id="cover-preview-author" class="text-xs text-gray-200 font-medium">Author Name</div>
+          </div>
+        </div>
+
+        <div class="space-y-3 text-xs">
+          <div>
+            <label class="text-muted block mb-1">Subtitle / Tagline</label>
+            <input id="cover-tagline-input" type="text" placeholder="ഉദാ: AGHASTHYAM - PART 1" oninput="updateCoverPreview()" class="w-full bg-card border border-theme rounded-lg px-3 py-1.5 focus:outline-none" />
+          </div>
+          <div>
+            <label class="text-muted block mb-1">Cover Theme Color</label>
+            <select id="cover-theme-select" onchange="updateCoverPreview()" class="w-full bg-card border border-theme rounded-lg px-3 py-1.5 focus:outline-none">
+              <option value="linear-gradient(135deg, #1e1b4b, #31102f)">Midnight Plum (Dark)</option>
+              <option value="linear-gradient(135deg, #064e3b, #022c22)">Forest Mist (Emerald)</option>
+              <option value="linear-gradient(135deg, #7c2d12, #451a03)">Vintage Sepia (Warm)</option>
+              <option value="linear-gradient(135deg, #111827, #374151)">Classic Noir (Black)</option>
+              <option value="linear-gradient(135deg, #fef3c7, #fde68a)">Ivory Paper (Light)</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-muted block mb-1">Or Upload Cover Image</label>
+            <input type="file" accept="image/*" onchange="handleCoverImageUpload(event)" class="w-full text-[11px] text-muted" />
+            <button onclick="removeCoverImage()" class="text-[11px] text-rose-400 hover:underline mt-1">Remove Uploaded Image</button>
+          </div>
+          <button onclick="saveCoverSettings()" class="w-full py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-slate-950 font-bold">Save Cover Page</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL: Zero-Split Book PDF Generator                      -->
+  <!-- ========================================================= -->
+  <div id="modal-pdf" class="fixed inset-0 bg-black/75 z-50 hidden items-center justify-center p-4">
+    <div class="bg-panel border border-theme rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h2 class="font-bold text-base flex items-center gap-2">
+          <i data-lucide="file-down" class="w-5 h-5 text-amber-500"></i> Book-Formatted PDF Export
+        </h2>
+        <button onclick="closeModal('modal-pdf')" class="text-muted hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="font-semibold text-muted block mb-1">1. Content Scope</label>
+          <select id="pdf-scope-select" class="w-full bg-card border border-theme rounded-lg px-3 py-2 focus:outline-none">
+            <option value="full">Full Book (Cover + Index + All Chapters)</option>
+            <option value="current">Current Chapter / Section Only</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="font-semibold text-muted block mb-1">2. Book Page Size</label>
+          <select id="pdf-size-select" class="w-full bg-card border border-theme rounded-lg px-3 py-2 focus:outline-none">
+            <option value="a5">A5 Novel Standard (148 × 210 mm)</option>
+            <option value="statement">Digest Paperback (5.5 × 8.5 in)</option>
+            <option value="a4">A4 Manuscript (210 × 297 mm)</option>
+          </select>
+        </div>
+
+        <label class="flex items-center gap-2 p-2.5 rounded-lg bg-card border border-theme cursor-pointer">
+          <input id="pdf-include-cover" type="checkbox" checked class="accent-amber-500" />
+          <span>Include Full-Page Cover, Index & Page Numbers</span>
+        </label>
+      </div>
+
+      <div id="pdf-generating-msg" class="hidden text-center text-xs text-amber-400 font-medium py-1 animate-pulse">
+        Typesetting pages cleanly (no split lines)... Please wait...
+      </div>
+
+      <div class="grid grid-cols-2 gap-2.5 pt-1">
+        <button onclick="generateBookPdf('download')" class="py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5">
+          <i data-lucide="download" class="w-4 h-4"></i> Download PDF
+        </button>
+        <button onclick="generateBookPdf('share')" class="py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5">
+          <i data-lucide="share-2" class="w-4 h-4"></i> Share PDF
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL: Chapter-wise Statistics                            -->
+  <!-- ========================================================= -->
+  <div id="modal-stats" class="fixed inset-0 bg-black/75 z-50 hidden items-center justify-center p-4">
+    <div class="bg-panel border border-theme rounded-2xl max-w-2xl w-full p-5 space-y-4 shadow-2xl max-h-[85vh] flex flex-col">
+      <div class="flex items-center justify-between">
+        <h2 class="font-bold text-base flex items-center gap-2">
+          <i data-lucide="bar-chart-2" class="w-5 h-5 text-amber-500"></i> Chapter-wise Word & Letter Stats
+        </h2>
+        <button onclick="closeModal('modal-stats')" class="text-muted hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div id="stats-summary-cards" class="grid grid-cols-3 gap-2.5"></div>
+      <div class="flex-1 overflow-y-auto border border-theme rounded-xl">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-card border-b border-theme text-muted">
+            <tr>
+              <th class="p-2.5">Type</th>
+              <th class="p-2.5">Title</th>
+              <th class="p-2.5 text-right">Words</th>
+              <th class="p-2.5 text-right">Letters</th>
+            </tr>
+          </thead>
+          <tbody id="stats-table-body" class="divide-y divide-gray-800"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // 1. FIREBASE CLOUD & ROLE INITIALIZATION
+    // ==========================================
+    const firebaseConfig = {
+      apiKey: "AIzaSyDGyna2N0F8fNdg9Zbcg8tFwSa4SZ0-JSM",
+      authDomain: "kathastudio-f32b4.firebaseapp.com",
+      databaseURL: "https://kathastudio-f32b4-default-rtdb.firebaseio.com",
+      projectId: "kathastudio-f32b4",
+      storageBucket: "kathastudio-f32b4.appspot.com"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    let syncCode = localStorage.getItem('kathastudio_sync_code');
+    if (!syncCode) {
+      syncCode = 'studio-' + Math.random().toString(36).substring(2, 8);
+      localStorage.setItem('kathastudio_sync_code', syncCode);
+    }
+
+    let readerPassCode = localStorage.getItem('kathastudio_reader_pass') || null;
+    let activeStudioCode = syncCode;
+    let isReadOnlyMode = false;
+    let readerExpiryTimestamp = null;
+
+    let appData = {
+      books: [],
+      activeBookId: null,
+      activeChapterId: null,
+      dailyGoal: parseInt(localStorage.getItem('kathastudio_daily_goal') || '500'),
+      theme: localStorage.getItem('kathastudio_theme') || 'dark',
+      font: localStorage.getItem('kathastudio_font') || 'font-serif-ml',
+      fontSize: parseInt(localStorage.getItem('kathastudio_fontsize') || '18')
+    };
+
+    let feedbackStore = {}; // Live reactions & comments from Firebase
+    let selectedStar = 5;
+    let isRemoteUpdate = false;
+    let saveTimeout = null;
+    let dbRef = null;
+    let feedbackRef = null;
+    let selectedCharId = null;
+
+    function createDefaultData() {
+      const bookId = 'book-' + Date.now();
+      const chapId = 'chap-' + (Date.now() + 1);
+      return {
+        activeBookId: bookId,
+        activeChapterId: chapId,
+        books: [{
+          id: bookId,
+          title: 'എന്റെ പുതിയ നോവൽ',
+          author: 'Sabarinath',
+          tagline: 'A MALAYALAM NOVEL',
+          coverTheme: 'linear-gradient(135deg, #1e1b4b, #31102f)',
+          coverImage: '',
+          characters: [],
+          chapters: [{
+            id: chapId,
+            type: 'chapter',
+            title: 'അധ്യായം 1: തുടക്കം',
+            content: '',
+            status: 'Draft',
+            updatedAt: new Date().toISOString()
+          }]
+        }]
+      };
+    }
+
+    // ==========================================
+    // 2. CLOUD SYNC & 24-HOUR READER PASS ENGINE
+    // ==========================================
+    function initCloudSync() {
+      if (dbRef) dbRef.off();
+      if (feedbackRef) feedbackRef.off();
+
+      if (readerPassCode) {
+        connectAsReader(readerPassCode);
+        return;
+      }
+
+      activeStudioCode = syncCode;
+      setReadOnlyState(false);
+      document.getElementById('sync-code-display').value = syncCode;
+      updateSyncStatus('connecting', 'Syncing...');
+
+      listenToFeedback(activeStudioCode);
+
+      dbRef = db.ref('studios/' + syncCode);
+      dbRef.on('value', (snapshot) => {
+        const val = snapshot.val();
+        if (val && val.books && val.books.length > 0) {
+          isRemoteUpdate = true;
+          appData.books = val.books.map(b => ({
+            characters: [],
+            tagline: 'A MALAYALAM NOVEL',
+            coverTheme: 'linear-gradient(135deg, #1e1b4b, #31102f)',
+            coverImage: '',
+            ...b,
+            chapters: (b.chapters || []).map(c => ({ type: 'chapter', ...c }))
+          }));
+          if (!appData.activeBookId || !appData.books.find(b => b.id === appData.activeBookId)) {
+            appData.activeBookId = val.activeBookId || appData.books[0].id;
+          }
+          const activeBook = getActiveBook();
+          if (activeBook && (!appData.activeChapterId || !activeBook.chapters.find(c => c.id === appData.activeChapterId))) {
+            appData.activeChapterId = activeBook.chapters[0]?.id || null;
+          }
+          localStorage.setItem('kathastudio_backup_' + syncCode, JSON.stringify(appData));
+          renderAll(true);
+          isRemoteUpdate = false;
+        } else {
+          const cached = localStorage.getItem('kathastudio_backup_' + syncCode);
+          const initial = cached ? JSON.parse(cached) : createDefaultData();
+          appData.books = initial.books;
+          appData.activeBookId = initial.activeBookId;
+          appData.activeChapterId = initial.activeChapterId;
+          pushToCloud();
+          renderAll(false);
+        }
+        updateSyncStatus('online', 'Cloud Live');
+      }, () => {
+        updateSyncStatus('offline', 'Offline Save');
+      });
+    }
+
+    function pushToCloud() {
+      if (isRemoteUpdate || isReadOnlyMode) return;
+      localStorage.setItem('kathastudio_backup_' + syncCode, JSON.stringify(appData));
+      updateSyncStatus('connecting', 'Saving...');
+      dbRef.set({
+        books: appData.books,
+        activeBookId: appData.activeBookId,
+        activeChapterId: appData.activeChapterId,
+        lastUpdated: Date.now()
+      }).then(() => {
+        updateSyncStatus('online', 'Cloud Live');
+        document.getElementById('last-saved-time').textContent = 'Saved ' + new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+      }).catch(() => {
+        updateSyncStatus('offline', 'Local Save');
+      });
+    }
+
+    // Generate 24-Hour Expiring Reader Pass
+    async function generateReaderPass() {
+      if (isReadOnlyMode) return;
+      const oldPass = localStorage.getItem('kathastudio_generated_pass_' + syncCode);
+      if (oldPass) {
+        await db.ref('readerPasses/' + oldPass).remove();
+      }
+
+      const newPass = 'read-' + Math.random().toString(36).substring(2, 8);
+      const expiresAt = Date.now() + (24 * 60 * 60 * 1000);
+
+      await db.ref('readerPasses/' + newPass).set({
+        studioCode: syncCode,
+        expiresAt: expiresAt,
+        createdAt: Date.now()
+      });
+
+      localStorage.setItem('kathastudio_generated_pass_' + syncCode, newPass);
+      localStorage.setItem('kathastudio_generated_exp_' + syncCode, expiresAt);
+      refreshReaderPassUI();
+    }
+
+    async function revokeReaderPass() {
+      const oldPass = localStorage.getItem('kathastudio_generated_pass_' + syncCode);
+      if (oldPass) {
+        await db.ref('readerPasses/' + oldPass).remove();
+      }
+      localStorage.removeItem('kathastudio_generated_pass_' + syncCode);
+      localStorage.removeItem('kathastudio_generated_exp_' + syncCode);
+      refreshReaderPassUI();
+      alert('Reader access revoked immediately.');
+    }
+
+    function refreshReaderPassUI() {
+      const pass = localStorage.getItem('kathastudio_generated_pass_' + syncCode);
+      const exp = parseInt(localStorage.getItem('kathastudio_generated_exp_' + syncCode) || '0');
+      const box = document.getElementById('active-reader-pass-box');
+      if (pass && exp > Date.now()) {
+        box.classList.remove('hidden');
+        document.getElementById('reader-pass-code-text').textContent = pass;
+        document.getElementById('reader-pass-expiry-text').textContent = 'Expires: ' + new Date(exp).toLocaleString([], {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'});
+      } else {
+        box.classList.add('hidden');
+      }
+    }
+
+    function copyReaderPass() {
+      const pass = document.getElementById('reader-pass-code-text').textContent;
+      navigator.clipboard.writeText(pass);
+      alert(`Reader Code Copied: ${pass}\nഈ കോഡ് വായനക്കാർക്ക് അയച്ചു കൊടുക്കുക. 24 മണിക്കൂർ നേരത്തേക്ക് അവർക്ക് വായിക്കാനും അഭിപ്രായം രേഖപ്പെടുത്താനും സാധിക്കും.`);
+    }
+
+    async function connectAsReader(passCode) {
+      updateSyncStatus('connecting', 'Verifying Pass...');
+      const snap = await db.ref('readerPasses/' + passCode).once('value');
+      const passData = snap.val();
+
+      if (!passData || Date.now() > passData.expiresAt) {
+        if (passData) await db.ref('readerPasses/' + passCode).remove();
+        localStorage.removeItem('kathastudio_reader_pass');
+        readerPassCode = null;
+        alert('ഈ Reader Code കാലാവധി (24 മണിക്കൂർ) കഴിഞ്ഞിരിക്കുന്നു അല്ലെങ്കിൽ അസാധുവാണ്. ദയവായി എഴുത്തുകാരനോട് പുതിയ കോഡ് ചോദിക്കുക.');
+        initCloudSync();
+        return;
+      }
+
+      activeStudioCode = passData.studioCode;
+      readerExpiryTimestamp = passData.expiresAt;
+      setReadOnlyState(true);
+      listenToFeedback(activeStudioCode);
+
+      dbRef = db.ref('studios/' + passData.studioCode);
+      dbRef.on('value', (studioSnap) => {
+        if (Date.now() > readerExpiryTimestamp) {
+          alert('നിങ്ങളുടെ 24 മണിക്കൂർ വായനാ സമയം അവസാനിച്ചു.');
+          exitReaderMode();
+          return;
+        }
+        const val = studioSnap.val();
+        if (val && val.books) {
+          appData.books = val.books;
+          if (!appData.activeBookId || !appData.books.find(b => b.id === appData.activeBookId)) {
+            appData.activeBookId = appData.books[0].id;
+          }
+          const activeBook = getActiveBook();
+          if (activeBook && (!appData.activeChapterId || !activeBook.chapters.find(c => c.id === appData.activeChapterId))) {
+            appData.activeChapterId = activeBook.chapters[0]?.id || null;
+          }
+          renderAll(false);
+          updateSyncStatus('online', 'Read-Only Mode');
+        }
+      });
+    }
+
+    function setReadOnlyState(readonly) {
+      isReadOnlyMode = readonly;
+      const titleInput = document.getElementById('chapter-title-input');
+      const editorEl = document.getElementById('chapter-editor');
+      const banner = document.getElementById('readonly-banner');
+
+      if (readonly) {
+        document.body.classList.add('readonly-mode');
+        titleInput.readOnly = true;
+        editorEl.contentEditable = 'false';
+        banner.classList.remove('hidden');
+        document.getElementById('readonly-expiry-label').textContent = new Date(readerExpiryTimestamp).toLocaleString([], {hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric'});
+      } else {
+        document.body.classList.remove('readonly-mode');
+        titleInput.readOnly = false;
+        editorEl.contentEditable = 'true';
+        banner.classList.add('hidden');
+      }
+    }
+
+    function exitReaderMode() {
+      localStorage.removeItem('kathastudio_reader_pass');
+      readerPassCode = null;
+      isReadOnlyMode = false;
+      initCloudSync();
+    }
+
+    function openSyncModal() {
+      refreshReaderPassUI();
+      openModal('modal-sync');
+    }
+
+    function copySyncCode() {
+      navigator.clipboard.writeText(syncCode);
+      alert('Author Sync Code Copied: ' + syncCode);
+    }
+
+    function connectAnyCode() {
+      const code = document.getElementById('sync-code-input').value.trim();
+      if (!code) return alert('ദയവായി ഒരു കോഡ് നൽകുക.');
+      closeModal('modal-sync');
+
+      if (code.startsWith('read-')) {
+        readerPassCode = code;
+        localStorage.setItem('kathastudio_reader_pass', code);
+        initCloudSync();
+      } else {
+        localStorage.removeItem('kathastudio_reader_pass');
+        readerPassCode = null;
+        syncCode = code;
+        localStorage.setItem('kathastudio_sync_code', code);
+        initCloudSync();
+      }
+    }
+
+    // ==========================================
+    // 3. READER FEEDBACK & INLINE REACTIONS
+    // ==========================================
+    function listenToFeedback(studioId) {
+      if (feedbackRef) feedbackRef.off();
+      feedbackRef = db.ref('feedback/' + studioId);
+      feedbackRef.on('value', (snap) => {
+        feedbackStore = snap.val() || {};
+        renderChapterFeedback();
+        updateReviewsBadge();
+      });
+    }
+
+    function selectStarRating(stars) {
+      selectedStar = stars;
+      document.querySelectorAll('.star-btn').forEach((btn, idx) => {
+        btn.classList.toggle('text-amber-400', idx < stars);
+        btn.classList.toggle('text-gray-600', idx >= stars);
+      });
+    }
+
+    async function sendQuickReaction(emoji) {
+      const chap = getActiveChapter();
+      if (!chap) return;
+      const emojiKeyMap = { '🔥': 'fire', '❤️': 'heart', '😮': 'wow', '😢': 'sad', '👏': 'clap' };
+      const key = emojiKeyMap[emoji];
+      if (!key) return;
+
+      const reactPath = `feedback/${activeStudioCode}/${chap.id}/reactions/${key}`;
+      await db.ref(reactPath).transaction(curr => (curr || 0) + 1);
+    }
+
+    async function submitReaderFeedback() {
+      const chap = getActiveChapter();
+      if (!chap) return;
+      const name = document.getElementById('reader-name-input').value.trim() || 'Reader';
+      const comment = document.getElementById('reader-comment-input').value.trim();
+      if (!comment) return alert('ദയവായി നിങ്ങളുടെ അഭിപ്രായം എഴുതുക.');
+
+      const commentRef = db.ref(`feedback/${activeStudioCode}/${chap.id}/comments`).push();
+      await commentRef.set({
+        name: name,
+        rating: selectedStar,
+        comment: comment,
+        createdAt: Date.now()
+      });
+
+      document.getElementById('reader-comment-input').value = '';
+      alert('നന്ദി! നിങ്ങളുടെ അഭിപ്രായം എഴുത്തുകാരന് അയച്ചിട്ടുണ്ട്.');
+    }
+
+    async function deleteFeedbackComment(chapId, commentId) {
+      if (isReadOnlyMode) return;
+      if (!confirm('ഈ കമന്റ് ഡിലീറ്റ് ചെയ്യണമോ?')) return;
+      await db.ref(`feedback/${activeStudioCode}/${chapId}/comments/${commentId}`).remove();
+    }
+
+    function renderChapterFeedback() {
+      const chap = getActiveChapter();
+      if (!chap) return;
+      const chapFb = feedbackStore[chap.id] || {};
+      const reactions = chapFb.reactions || {};
+
+      document.getElementById('react-count-fire').textContent = reactions.fire || 0;
+      document.getElementById('react-count-heart').textContent = reactions.heart || 0;
+      document.getElementById('react-count-wow').textContent = reactions.wow || 0;
+      document.getElementById('react-count-sad').textContent = reactions.sad || 0;
+      document.getElementById('react-count-clap').textContent = reactions.clap || 0;
+
+      const commentsObj = chapFb.comments || {};
+      const commentsArr = Object.entries(commentsObj)
+        .map(([id, val]) => ({ id, ...val }))
+        .sort((a, b) => b.createdAt - a.createdAt);
+
+      // Average rating for current chapter
+      const avgEl = document.getElementById('chapter-avg-rating');
+      if (commentsArr.length > 0) {
+        const avg = (commentsArr.reduce((acc, c) => acc + (c.rating || 5), 0) / commentsArr.length).toFixed(1);
+        avgEl.textContent = `⭐ ${avg} / 5 (${commentsArr.length} Reviews)`;
+      } else {
+        avgEl.textContent = 'No ratings yet';
+      }
+
+      const listEl = document.getElementById('chapter-comments-list');
+      if (commentsArr.length === 0) {
+        listEl.innerHTML = '<div class="text-xs text-muted italic">ഈ അധ്യായത്തിന് ഇതുവരെ കമന്റുകൾ വന്നിട്ടില്ല.</div>';
+        return;
+      }
+
+      listEl.innerHTML = commentsArr.map(c => `
+        <div class="p-3 rounded-xl bg-card/80 border border-theme space-y-1">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold text-amber-400">${escapeHtml(c.name)}</span>
+              <span class="text-[11px] text-amber-400">${'★'.repeat(c.rating || 5)}</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="text-[10px] text-muted">${new Date(c.createdAt).toLocaleString([], {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'})}</span>
+              ${!isReadOnlyMode ? `<button onclick="deleteFeedbackComment('${chap.id}', '${c.id}')" class="text-muted hover:text-rose-400 text-xs">×</button>` : ''}
+            </div>
+          </div>
+          <p class="text-xs leading-relaxed">${escapeHtml(c.comment)}</p>
+        </div>
+      `).join('');
+    }
+
+    function updateReviewsBadge() {
+      let totalComments = 0;
+      Object.values(feedbackStore).forEach(chapFb => {
+        if (chapFb && chapFb.comments) {
+          totalComments += Object.keys(chapFb.comments).length;
+        }
+      });
+      const badge = document.getElementById('total-reviews-badge');
+      if (totalComments > 0) {
+        badge.textContent = totalComments;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    function openReviewsDashboard() {
+      const book = getActiveBook();
+      if (!book) return;
+      let totalReactions = 0;
+      let totalComments = 0;
+      let ratingSum = 0;
+      let allItemsHtml = '';
+
+      book.chapters.forEach(chap => {
+        const fb = feedbackStore[chap.id];
+        if (!fb) return;
+        const r = fb.reactions || {};
+        const rCount = (r.fire || 0) + (r.heart || 0) + (r.wow || 0) + (r.sad || 0) + (r.clap || 0);
+        totalReactions += rCount;
+
+        const comments = fb.comments ? Object.entries(fb.comments).map(([id, val]) => ({ id, ...val })) : [];
+        comments.forEach(c => {
+          totalComments++;
+          ratingSum += (c.rating || 5);
+          allItemsHtml += `
+            <div class="p-3 rounded-xl bg-card border border-theme space-y-1.5">
+              <div class="flex items-center justify-between text-[10px]">
+                <span class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 font-bold">${escapeHtml(chap.title)}</span>
+                <span class="text-muted">${new Date(c.createdAt).toLocaleString([], {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'})}</span>
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold">${escapeHtml(c.name)} <span class="text-amber-400 ml-1">${'★'.repeat(c.rating || 5)}</span></span>
+                ${!isReadOnlyMode ? `<button onclick="deleteFeedbackComment('${chap.id}', '${c.id}'); openReviewsDashboard();" class="text-rose-400 text-xs hover:underline">Delete</button>` : ''}
+              </div>
+              <p class="text-xs text-muted leading-relaxed">${escapeHtml(c.comment)}</p>
+            </div>
+          `;
+        });
+      });
+
+      const avgRating = totalComments > 0 ? (ratingSum / totalComments).toFixed(1) : '0.0';
+      document.getElementById('reviews-dashboard-summary').innerHTML = `
+        <div class="bg-card p-3 rounded-xl border border-theme">
+          <div class="text-[10px] text-muted">Average Rating</div>
+          <div class="text-base font-bold text-amber-400">⭐ ${avgRating} / 5</div>
+        </div>
+        <div class="bg-card p-3 rounded-xl border border-theme">
+          <div class="text-[10px] text-muted">Total Comments</div>
+          <div class="text-base font-bold text-rose-400">${totalComments}</div>
+        </div>
+        <div class="bg-card p-3 rounded-xl border border-theme">
+          <div class="text-[10px] text-muted">Total Reactions</div>
+          <div class="text-base font-bold text-emerald-400">${totalReactions}</div>
+        </div>
+      `;
+
+      document.getElementById('reviews-dashboard-list').innerHTML = allItemsHtml || '<div class="text-xs text-muted text-center py-6 italic">ഇതുവരെ വായനക്കാരുടെ റിവ്യൂകൾ ഒന്നും വന്നിട്ടില്ല. 24-Hour Reader Code വഴി സുഹൃത്തുക്കൾക്ക് ഷെയർ ചെയ്തു നോക്കൂ!</div>';
+      openModal('modal-reviews');
+    }
+
+    // ==========================================
+    // 4. BOOKS, PROLOGUE, CHAPTERS & EPILOGUE
+    // ==========================================
+    function getActiveBook() {
+      return appData.books.find(b => b.id === appData.activeBookId) || appData.books[0];
+    }
+
+    function getActiveChapter() {
+      const book = getActiveBook();
+      if (!book) return null;
+      return book.chapters.find(c => c.id === appData.activeChapterId) || book.chapters[0];
+    }
+
+    function createNewBook() {
+      if (isReadOnlyMode) return;
+      const title = prompt('പുതിയ പുസ്തകത്തിന്റെ പേര് (Book Title):');
+      if (!title || !title.trim()) return;
+      const author = prompt('എഴുത്തുകാരന്റെ പേര് (Author Name):', 'Sabarinath') || 'Author';
+      const bookId = 'book-' + Date.now();
+      const chapId = 'chap-' + (Date.now() + 1);
+      appData.books.push({
+        id: bookId,
+        title: title.trim(),
+        author: author.trim(),
+        tagline: 'A MALAYALAM NOVEL',
+        coverTheme: 'linear-gradient(135deg, #1e1b4b, #31102f)',
+        coverImage: '',
+        characters: [],
+        chapters: [{
+          id: chapId,
+          type: 'chapter',
+          title: 'അധ്യായം 1',
+          content: '',
+          status: 'Draft',
+          updatedAt: new Date().toISOString()
+        }]
+      });
+      appData.activeBookId = bookId;
+      appData.activeChapterId = chapId;
+      renderAll(false);
+      pushToCloud();
+    }
+
+    function editBookDetails() {
+      if (isReadOnlyMode) return;
+      const book = getActiveBook();
+      if (!book) return;
+      const t = prompt('പുസ്തകത്തിന്റെ പേര് (Book Title):', book.title);
+      if (t && t.trim()) book.title = t.trim();
+      const a = prompt('എഴുത്തുകാരൻ (Author Name):', book.author || '');
+      if (a !== null) book.author = a.trim();
+      renderAll(false);
+      pushToCloud();
+    }
+
+    function selectBook(bookId) {
+      appData.activeBookId = bookId;
+      const book = getActiveBook();
+      appData.activeChapterId = book.chapters[0]?.id || null;
+      renderAll(false);
+      if (!isReadOnlyMode) pushToCloud();
+    }
+
+    function addSection(type) {
+      if (isReadOnlyMode) return;
+      const book = getActiveBook();
+      if (!book) return;
+      const chapId = 'sec-' + Date.now();
+      let defaultTitle = '';
+      if (type === 'prologue') defaultTitle = 'ആമുഖം (Prologue)';
+      else if (type === 'epilogue') defaultTitle = 'ഉപസംഹാരം (Epilogue)';
+      else {
+        const chapNum = book.chapters.filter(c => (c.type || 'chapter') === 'chapter').length + 1;
+        defaultTitle = `അധ്യായം ${chapNum}`;
+      }
+
+      const newSec = {
+        id: chapId,
+        type: type,
+        title: defaultTitle,
+        content: '',
+        status: 'Draft',
+        updatedAt: new Date().toISOString()
+      };
+
+      if (type === 'prologue') book.chapters.unshift(newSec);
+      else book.chapters.push(newSec);
+
+      appData.activeChapterId = chapId;
+      renderAll(false);
+      pushToCloud();
+      toggleSidebar(false);
+    }
+
+    function selectChapter(chapId) {
+      stopAudiobook();
+      appData.activeChapterId = chapId;
+      renderAll(false);
+      toggleSidebar(false);
+    }
+
+    function moveChapter(index, dir, e) {
+      e.stopPropagation();
+      if (isReadOnlyMode) return;
+      const book = getActiveBook();
+      const target = index + dir;
+      if (target < 0 || target >= book.chapters.length) return;
+      [book.chapters[index], book.chapters[target]] = [book.chapters[target], book.chapters[index]];
+      renderAll(false);
+      pushToCloud();
+    }
+
+    function deleteChapter(chapId, e) {
+      e.stopPropagation();
+      if (isReadOnlyMode) return;
+      const book = getActiveBook();
+      if (book.chapters.length <= 1) return alert('കുറഞ്ഞത് ഒരു ഭാഗമെങ്കിലും ഉണ്ടായിരിക്കണം.');
+      if (!confirm('ഇത് ഡിലീറ്റ് ചെയ്യണമെന്ന് ഉറപ്പാണോ?')) return;
+      book.chapters = book.chapters.filter(c => c.id !== chapId);
+      if (appData.activeChapterId === chapId) appData.activeChapterId = book.chapters[0].id;
+      renderAll(false);
+      pushToCloud();
+    }
+
+    function updateChapterStatus(status) {
+      if (isReadOnlyMode) return;
+      const chap = getActiveChapter();
+      if (!chap) return;
+      chap.status = status;
+      renderChapterList();
+      pushToCloud();
+    }
+
+    // ==========================================
+    // 5. RICH TEXT EDITOR & LIVE COUNTERS
+    // ==========================================
+    function formatText(command) {
+      if (isReadOnlyMode) return;
+      document.execCommand(command, false, null);
+      handleEditorInput();
+    }
+
+    function formatQuote() {
+      if (isReadOnlyMode) return;
+      document.execCommand('formatBlock', false, 'blockquote');
+      handleEditorInput();
+    }
+
+    function insertSceneDivider() {
+      if (isReadOnlyMode) return;
+      const editor = document.getElementById('chapter-editor');
+      editor.focus();
+      document.execCommand('insertHTML', false, '<div style="text-align:center; margin: 16px 0; letter-spacing: 8px; opacity: 0.7;">❖ ❖ ❖</div><p><br></p>');
+      handleEditorInput();
+    }
+
+    function handleEditorInput() {
+      if (isReadOnlyMode) return;
+      const chap = getActiveChapter();
+      if (!chap) return;
+      chap.title = document.getElementById('chapter-title-input').value;
+      chap.content = document.getElementById('chapter-editor').innerHTML;
+      chap.updatedAt = new Date().toISOString();
+
+      updateLiveCounters();
+      renderChapterList();
+
+      clearTimeout(saveTimeout);
+      saveTimeout = setTimeout(() => pushToCloud(), 800);
+    }
+
+    function stripHtmlToText(html) {
+      const tmp = document.createElement('div');
+      tmp.innerHTML = (html || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/div>|<\/p>/gi, '\n');
+      return tmp.textContent || tmp.innerText || '';
+    }
+
+    function countTextMetrics(htmlContent) {
+      const plain = stripHtmlToText(htmlContent);
+      const clean = plain.trim();
+      const words = clean ? clean.split(/\s+/).length : 0;
+      const charsWithSpaces = clean.length;
+      const charsNoSpaces = clean.replace(/\s+/g, '').length;
+      return { words, charsWithSpaces, charsNoSpaces, plain };
+    }
+
+    function updateLiveCounters() {
+      const chap = getActiveChapter();
+      const metrics = countTextMetrics(chap ? chap.content : '');
+      document.getElementById('stat-words').textContent = metrics.words.toLocaleString();
+      document.getElementById('stat-chars').textContent = metrics.charsWithSpaces.toLocaleString();
+      document.getElementById('stat-chars-nospace').textContent = metrics.charsNoSpaces.toLocaleString();
+      document.getElementById('stat-readtime').textContent = Math.max(1, Math.ceil(metrics.words / 180)) + ' min';
+
+      const book = getActiveBook();
+      let totalWords = 0, totalChars = 0;
+      if (book) {
+        book.chapters.forEach(c => {
+          const m = countTextMetrics(c.content);
+          totalWords += m.words;
+          totalChars += m.charsWithSpaces;
+        });
+      }
+      document.getElementById('sidebar-book-words').textContent = totalWords.toLocaleString();
+      document.getElementById('sidebar-book-chars').textContent = totalChars.toLocaleString();
+
+      const pct = Math.min(100, Math.round((totalWords / appData.dailyGoal) * 100));
+      document.getElementById('goal-progress-text').textContent = `${totalWords} / ${appData.dailyGoal}`;
+      document.getElementById('goal-progress-bar').style.width = pct + '%';
+    }
+
+    function setDailyGoal() {
+      const val = prompt('നിങ്ങളുടെ ടാർഗെറ്റ് വേർഡ് കൗണ്ട് നൽകുക (Word Goal):', appData.dailyGoal);
+      if (val && !isNaN(val) && parseInt(val) > 0) {
+        appData.dailyGoal = parseInt(val);
+        localStorage.setItem('kathastudio_daily_goal', appData.dailyGoal);
+        updateLiveCounters();
+      }
+    }
+
+    // ==========================================
+    // 6. NATURAL MALAYALAM AUDIOBOOK PLAYER
+    // ==========================================
+    let isPlayingAudio = false;
+    let audioQueue = [];
+    let currentChunkIndex = 0;
+
+    function getBestMalayalamVoice() {
+      const voices = window.speechSynthesis.getVoices();
+      return voices.find(v => v.lang.toLowerCase().includes('ml') && (v.name.includes('Natural') || v.name.includes('Enhanced') || v.name.includes('Google') || v.name.includes('Lekha')))
+        || voices.find(v => v.lang.toLowerCase().includes('ml'))
+        || voices.find(v => v.lang.toLowerCase().includes('en-in'))
+        || null;
+    }
+
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.onvoiceschanged = () => getBestMalayalamVoice();
+    }
+
+    function toggleAudiobook() {
+      if (!('speechSynthesis' in window)) {
+        return alert('നിങ്ങളുടെ ബ്രൗസറിൽ Audiobook പ്ലെയർ പിന്തുണയ്ക്കുന്നില്ല.');
+      }
+      if (isPlayingAudio) {
+        stopAudiobook();
+        return;
+      }
+
+      const chap = getActiveChapter();
+      if (!chap) return;
+      const rawText = (chap.title + '.\n' + stripHtmlToText(chap.content))
+        .replace(/❖/g, '')
+        .replace(/["“”]/g, ' ')
+        .trim();
+
+      if (!rawText) return alert('വായിക്കാൻ അധ്യായത്തിൽ വാക്കുകൾ ഒന്നുമില്ല.');
+
+      audioQueue = rawText
+        .split(/(?<=[.!?।\n])\s+/)
+        .map(s => s.trim())
+        .filter(s => s.length > 0);
+
+      currentChunkIndex = 0;
+      isPlayingAudio = true;
+      document.getElementById('btn-audiobook').classList.add('bg-sky-500', 'text-slate-950');
+      document.getElementById('audiobook-label').textContent = 'Stop';
+      speakNextChunk();
+    }
+
+    function speakNextChunk() {
+      if (!isPlayingAudio || currentChunkIndex >= audioQueue.length) {
+        stopAudiobook();
+        return;
+      }
+
+      window.speechSynthesis.cancel();
+      const sentence = audioQueue[currentChunkIndex];
+      const utterance = new SpeechSynthesisUtterance(sentence);
+      const hasMalayalam = /[\u0D00-\u0D7F]/.test(sentence);
+      const bestVoice = getBestMalayalamVoice();
+
+      if (hasMalayalam && bestVoice) {
+        utterance.voice = bestVoice;
+        utterance.lang = bestVoice.lang;
+      } else {
+        utterance.lang = hasMalayalam ? 'ml-IN' : 'en-IN';
+      }
+
+      utterance.rate = parseFloat(document.getElementById('audio-speed-select').value || '1.0');
+      utterance.pitch = 1.02;
+
+      utterance.onend = () => {
+        if (!isPlayingAudio) return;
+        currentChunkIndex++;
+        setTimeout(() => speakNextChunk(), 260);
+      };
+      utterance.onerror = () => stopAudiobook();
+
+      window.speechSynthesis.speak(utterance);
+    }
+
+    function stopAudiobook() {
+      isPlayingAudio = false;
+      audioQueue = [];
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      document.getElementById('btn-audiobook').classList.remove('bg-sky-500', 'text-slate-950');
+      document.getElementById('audiobook-label').textContent = 'Listen';
+    }
+
+    // ==========================================
+    // 7. VOICE DICTATION
+    // ==========================================
+    let recognition = null;
+    let isDictating = false;
+
+    function toggleDictation() {
+      if (isReadOnlyMode) return;
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) return alert('Voice Dictation പിന്തുണയ്ക്കാൻ Chrome / Safari ഉപയോഗിക്കുക.');
+      if (isDictating) {
+        recognition.stop();
+        return;
+      }
+      recognition = new SpeechRecognition();
+      recognition.lang = document.getElementById('dictate-lang').value;
+      recognition.continuous = true;
+      recognition.interimResults = false;
+
+      recognition.onstart = () => {
+        isDictating = true;
+        document.getElementById('btn-dictate').classList.add('bg-rose-500', 'text-white');
+        document.getElementById('dictate-label').textContent = 'Stop';
+      };
+      recognition.onresult = (event) => {
+        let transcript = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          if (event.results[i].isFinal) transcript += event.results[i][0].transcript + ' ';
+        }
+        if (transcript) {
+          const editor = document.getElementById('chapter-editor');
+          editor.focus();
+          document.execCommand('insertText', false, transcript);
+          handleEditorInput();
+        }
+      };
+      recognition.onerror = () => stopDictationUI();
+      recognition.onend = () => stopDictationUI();
+      recognition.start();
+    }
+
+    function stopDictationUI() {
+      isDictating = false;
+      document.getElementById('btn-dictate').classList.remove('bg-rose-500', 'text-white');
+      document.getElementById('dictate-label').textContent = 'Dictate';
+    }
+
+    // ==========================================
+    // 8. CHARACTER TRACKER
+    // ==========================================
+    function openCharacterModal() {
+      renderCharacterList();
+      openModal('modal-characters');
+    }
+
+    function addCharacter() {
+      if (isReadOnlyMode) return;
+      const book = getActiveBook();
+      if (!book) return;
+      const name = document.getElementById('char-name-input').value.trim();
+      const role = document.getElementById('char-role-input').value.trim();
+      const desc = document.getElementById('char-desc-input').value.trim();
+      if (!name) return alert('കഥാപാത്രത്തിന്റെ പേര് നൽകുക.');
+
+      if (!book.characters) book.characters = [];
+      const newChar = { id: 'char-' + Date.now(), name, role, desc };
+      book.characters.push(newChar);
+
+      document.getElementById('char-name-input').value = '';
+      document.getElementById('char-role-input').value = '';
+      document.getElementById('char-desc-input').value = '';
+
+      renderCharacterList();
+      inspectCharacter(newChar.id);
+      pushToCloud();
+    }
+
+    function deleteCharacter(charId, e) {
+      e.stopPropagation();
+      if (isReadOnlyMode) return;
+      const book = getActiveBook();
+      book.characters = book.characters.filter(c => c.id !== charId);
+      if (selectedCharId === charId) {
+        selectedCharId = null;
+        document.getElementById('character-detail-box').innerHTML = '<div class="text-xs text-muted italic">ഒരു കഥാപാത്രത്തെ തിരഞ്ഞെടുക്കുക.</div>';
+      }
+      renderCharacterList();
+      pushToCloud();
+    }
+
+    function renderCharacterList() {
+      const book = getActiveBook();
+      const container = document.getElementById('character-list-container');
+      if (!book || !book.characters || book.characters.length === 0) {
+        container.innerHTML = '<div class="text-xs text-muted p-3 text-center">ഇതുവരെ കഥാപാത്രങ്ങളെ ചേർത്തിട്ടില്ല.</div>';
+        return;
+      }
+      container.innerHTML = book.characters.map(c => `
+        <div onclick="inspectCharacter('${c.id}')" class="p-2.5 rounded-xl border cursor-pointer transition flex items-center justify-between ${selectedCharId === c.id ? 'bg-purple-500/20 border-purple-400' : 'bg-card border-theme hover:border-purple-400/50'}">
+          <div>
+            <div class="text-xs font-bold">${escapeHtml(c.name)}</div>
+            <div class="text-[10px] text-purple-300">${escapeHtml(c.role || 'Character')}</div>
+          </div>
+          ${!isReadOnlyMode ? `<button onclick="deleteCharacter('${c.id}', event)" class="text-muted hover:text-rose-400 px-1.5">×</button>` : ''}
+        </div>
+      `).join('');
+    }
+
+    function inspectCharacter(charId) {
+      selectedCharId = charId;
+      renderCharacterList();
+      const book = getActiveBook();
+      const char = book.characters.find(c => c.id === charId);
+      if (!char) return;
+
+      const appearances = [];
+      let totalMentions = 0;
+      const searchName = char.name.toLowerCase();
+
+      book.chapters.forEach((chap, idx) => {
+        const plain = stripHtmlToText(chap.content).toLowerCase();
+        const titlePlain = (chap.title || '').toLowerCase();
+        const combined = titlePlain + ' ' + plain;
+        const count = combined.split(searchName).length - 1;
+        if (count > 0) {
+          totalMentions += count;
+          appearances.push({ chap, count, idx });
+        }
+      });
+
+      const detailBox = document.getElementById('character-detail-box');
+      detailBox.innerHTML = `
+        <div class="border-b border-theme pb-2">
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-sm text-purple-300">${escapeHtml(char.name)}</h3>
+            <span class="text-[10px] px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 font-semibold">${totalMentions} Mentions</span>
+          </div>
+          <div class="text-[11px] text-amber-400 mt-0.5">${escapeHtml(char.role || '')}</div>
+          <p class="text-xs text-muted mt-1.5 leading-relaxed">${escapeHtml(char.desc || 'No description added.')}</p>
+        </div>
+        <div>
+          <div class="text-[11px] font-bold text-muted mb-1.5">Appears in Chapters (${appearances.length}):</div>
+          ${appearances.length === 0
+            ? '<div class="text-xs text-muted italic">ഈ കഥാപാത്രത്തിന്റെ പേര് ഇതുവരെ അധ്യായങ്ങളിൽ വന്നിട്ടില്ല.</div>'
+            : `<div class="space-y-1.5">${appearances.map(a => `
+                <div onclick="jumpToChapterFromChar('${a.chap.id}')" class="p-2 rounded-lg bg-black/25 hover:bg-amber-500/15 border border-theme cursor-pointer flex items-center justify-between text-xs">
+                  <span class="font-medium truncate">${escapeHtml(a.chap.title)}</span>
+                  <span class="text-[10px] text-amber-400 font-bold shrink-0 ml-2">${a.count}x</span>
+                </div>
+              `).join('')}</div>`
+          }
+        </div>
+      `;
+    }
+
+    function jumpToChapterFromChar(chapId) {
+      closeModal('modal-characters');
+      selectChapter(chapId);
+    }
+
+    // ==========================================
+    // 9. COVER PAGE DESIGNER
+    // ==========================================
+    function openCoverModal() {
+      const book = getActiveBook();
+      if (!book) return;
+      document.getElementById('cover-tagline-input').value = book.tagline || 'A MALAYALAM NOVEL';
+      document.getElementById('cover-theme-select').value = book.coverTheme || 'linear-gradient(135deg, #1e1b4b, #31102f)';
+      updateCoverPreview();
+      openModal('modal-cover');
+    }
+
+    function updateCoverPreview() {
+      const book = getActiveBook();
+      if (!book) return;
+      const tagline = document.getElementById('cover-tagline-input').value;
+      const theme = document.getElementById('cover-theme-select').value;
+      const card = document.getElementById('cover-preview-card');
+      const img = document.getElementById('cover-preview-img');
+
+      card.style.background = theme;
+      document.getElementById('cover-preview-title').textContent = book.title;
+      document.getElementById('cover-preview-author').textContent = book.author || 'Author';
+      document.getElementById('cover-preview-tagline').textContent = tagline;
+
+      if (book.coverImage) {
+        img.src = book.coverImage;
+        img.classList.remove('hidden');
+      } else {
+        img.classList.add('hidden');
+      }
+    }
+
+    function handleCoverImageUpload(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(evt) {
+        const book = getActiveBook();
+        book.coverImage = evt.target.result;
+        updateCoverPreview();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function removeCoverImage() {
+      const book = getActiveBook();
+      if (!book) return;
+      book.coverImage = '';
+      updateCoverPreview();
+    }
+
+    function saveCoverSettings() {
+      const book = getActiveBook();
+      if (!book) return;
+      book.tagline = document.getElementById('cover-tagline-input').value.trim();
+      book.coverTheme = document.getElementById('cover-theme-select').value;
+      pushToCloud();
+      closeModal('modal-cover');
+      alert('Cover Page saved!');
+    }
+
+    // ==========================================
+    // 10. ZERO-LINE-SPLIT PAGINATED BOOK PDF ENGINE
+    // ==========================================
+    function openPdfModal() {
+      openModal('modal-pdf');
+    }
+
+    async function generateBookPdf(mode) {
+      const book = getActiveBook();
+      if (!book) return;
+
+      const scope = document.getElementById('pdf-scope-select').value;
+      const pageSize = document.getElementById('pdf-size-select').value;
+      const includeCover = document.getElementById('pdf-include-cover').checked;
+      const sections = scope === 'current' ? [getActiveChapter()] : book.chapters;
+
+      const msgEl = document.getElementById('pdf-generating-msg');
+      msgEl.classList.remove('hidden');
+
+      const dims = {
+        'a5': { w: 148, h: 210, padX: 16, padTop: 18, padBottom: 20, fontSize: '11.5pt' },
+        'statement': { w: 139.7, h: 215.9, padX: 15, padTop: 18, padBottom: 20, fontSize: '11.5pt' },
+        'a4': { w: 210, h: 297, padX: 22, padTop: 22, padBottom: 24, fontSize: '13pt' }
+      }[pageSize] || { w: 148, h: 210, padX: 16, padTop: 18, padBottom: 20, fontSize: '11.5pt' };
+
+      const sandbox = document.createElement('div');
+      sandbox.style.position = 'fixed';
+      sandbox.style.left = '-9999px';
+      sandbox.style.top = '0';
+      sandbox.style.width = `${dims.w}mm`;
+      sandbox.style.fontFamily = "'Noto Serif Malayalam', Georgia, serif";
+      document.body.appendChild(sandbox);
+
+      const printableWidthMm = dims.w - (dims.padX * 2);
+      const printableHeightMm = dims.h - dims.padTop - dims.padBottom;
+
+      const ruler = document.createElement('div');
+      ruler.style.width = `${printableWidthMm}mm`;
+      ruler.style.height = `${printableHeightMm}mm`;
+      sandbox.appendChild(ruler);
+      const maxPagePx = ruler.offsetHeight;
+      sandbox.removeChild(ruler);
+
+      const finalPagesContainer = document.createElement('div');
+      finalPagesContainer.style.width = `${dims.w}mm`;
+      finalPagesContainer.style.background = '#ffffff';
+      finalPagesContainer.style.fontFamily = "'Noto Serif Malayalam', Georgia, serif";
+
+      let pageNumberCounter = 0;
+
+      function createFixedPage(isCover = false) {
+        const page = document.createElement('div');
+        page.style.width = `${dims.w}mm`;
+        page.style.height = `${dims.h}mm`;
+        page.style.boxSizing = 'border-box';
+        page.style.position = 'relative';
+        page.style.overflow = 'hidden';
+        page.style.background = '#ffffff';
+        page.style.color = '#111827';
+        page.style.pageBreakAfter = 'always';
+
+        if (!isCover) {
+          pageNumberCounter++;
+          page.style.padding = `${dims.padTop}mm ${dims.padX}mm ${dims.padBottom}mm ${dims.padX}mm`;
+
+          const header = document.createElement('div');
+          header.style.position = 'absolute';
+          header.style.top = '7mm';
+          header.style.left = `${dims.padX}mm`;
+          header.style.right = `${dims.padX}mm`;
+          header.style.textAlign = 'center';
+          header.style.fontSize = '8pt';
+          header.style.color = '#9ca3af';
+          header.style.letterSpacing = '0.5px';
+          header.textContent = book.title;
+          page.appendChild(header);
+
+          const footer = document.createElement('div');
+          footer.style.position = 'absolute';
+          footer.style.bottom = '8mm';
+          footer.style.left = `${dims.padX}mm`;
+          footer.style.right = `${dims.padX}mm`;
+          footer.style.textAlign = 'center';
+          footer.style.fontSize = '9pt';
+          footer.style.color = '#6b7280';
+          footer.textContent = `${pageNumberCounter}`;
+          page.appendChild(footer);
+        }
+        return page;
+      }
+
+      if (includeCover && scope === 'full') {
+        const coverPage = createFixedPage(true);
+        const bgStyle = book.coverImage
+          ? `background-image: url('${book.coverImage}'); background-size: cover; background-position: center;`
+          : `background: ${book.coverTheme || 'linear-gradient(135deg, #1e1b4b, #31102f)'};`;
+        const textColor = (book.coverTheme || '').includes('#fef3c7') && !book.coverImage ? '#1f2937' : '#ffffff';
+
+        coverPage.innerHTML = `
+          <div style="${bgStyle} width: 100%; height: 100%; box-sizing: border-box; color: ${textColor}; display: flex; flex-direction: column; justify-content: space-between; text-align: center; padding: 24mm 16mm;">
+            <div style="font-size: 9pt; letter-spacing: 2.5px; text-transform: uppercase; opacity: 0.85;">${escapeHtml(book.tagline || 'A NOVEL')}</div>
+            <div>
+              <h1 style="font-size: 24pt; font-weight: 700; line-height: 1.35; margin: 0;">${escapeHtml(book.title)}</h1>
+              <div style="width: 40px; height: 2px; background: #f59e0b; margin: 14px auto;"></div>
+            </div>
+            <div style="font-size: 13pt; font-weight: 600;">${escapeHtml(book.author || '')}</div>
+          </div>
+        `;
+        finalPagesContainer.appendChild(coverPage);
+
+        const tocPage = createFixedPage(false);
+        const tocBody = document.createElement('div');
+        tocBody.innerHTML = `
+          <h2 style="font-size: 15pt; font-weight: 700; border-bottom: 1.5px solid #d1d5db; padding-bottom: 6px; margin-bottom: 14px;">ഉള്ളടക്കം (Contents)</h2>
+          <div style="font-size: 10.5pt; line-height: 2;">
+            ${sections.map((s, i) => `<div><strong>${i + 1}.</strong> ${escapeHtml(s.title)}</div>`).join('')}
+          </div>
+        `;
+        tocPage.appendChild(tocBody);
+        finalPagesContainer.appendChild(tocPage);
+      }
+
+      for (const sec of sections) {
+        let currentPage = createFixedPage(false);
+        let contentBox = document.createElement('div');
+        contentBox.style.width = '100%';
+        contentBox.style.fontSize = dims.fontSize;
+        contentBox.style.lineHeight = '1.8';
+        contentBox.style.textAlign = 'justify';
+        currentPage.appendChild(contentBox);
+        sandbox.appendChild(currentPage);
+
+        const label = sec.type === 'prologue' ? 'PROLOGUE' : sec.type === 'epilogue' ? 'EPILOGUE' : '';
+        const headingEl = document.createElement('div');
+        headingEl.style.marginBottom = '14px';
+        headingEl.style.textAlign = 'left';
+        headingEl.innerHTML = `
+          ${label ? `<div style="font-size: 8.5pt; letter-spacing: 2px; color: #b45309; font-weight: 700; margin-bottom: 3px;">${label}</div>` : ''}
+          <h2 style="font-size: 16pt; font-weight: 700; color: #000000; margin: 0;">${escapeHtml(sec.title)}</h2>
+        `;
+        contentBox.appendChild(headingEl);
+
+        const tempParser = document.createElement('div');
+        tempParser.innerHTML = sec.content || '';
+        const rawBlocks = [];
+
+        tempParser.childNodes.forEach(node => {
+          if (node.nodeType === Node.TEXT_NODE) {
+            const lines = node.textContent.split('\n').filter(l => l.trim());
+            lines.forEach(line => {
+              const p = document.createElement('p');
+              p.textContent = line;
+              rawBlocks.push(p);
+            });
+          } else if (node.nodeType === Node.ELEMENT_NODE) {
+            if (node.tagName === 'BR') return;
+            rawBlocks.push(node.cloneNode(true));
+          }
+        });
+
+        for (const block of rawBlocks) {
+          block.style.margin = '0 0 9pt 0';
+          block.style.breakInside = 'avoid';
+          contentBox.appendChild(block);
+
+          if (contentBox.offsetHeight > maxPagePx) {
+            contentBox.removeChild(block);
+
+            const text = block.textContent || '';
+            if (contentBox.children.length === 0 && text.length > 200) {
+              const sentences = text.split(/(?<=[.!?।])\s+/);
+              for (const sent of sentences) {
+                const sp = document.createElement('span');
+                sp.textContent = sent + ' ';
+                contentBox.appendChild(sp);
+                if (contentBox.offsetHeight > maxPagePx) {
+                  contentBox.removeChild(sp);
+                  sandbox.removeChild(currentPage);
+                  finalPagesContainer.appendChild(currentPage);
+
+                  currentPage = createFixedPage(false);
+                  contentBox = document.createElement('div');
+                  contentBox.style.width = '100%';
+                  contentBox.style.fontSize = dims.fontSize;
+                  contentBox.style.lineHeight = '1.8';
+                  contentBox.style.textAlign = 'justify';
+                  currentPage.appendChild(contentBox);
+                  sandbox.appendChild(currentPage);
+                  contentBox.appendChild(sp);
+                }
+              }
+            } else {
+              sandbox.removeChild(currentPage);
+              finalPagesContainer.appendChild(currentPage);
+
+              currentPage = createFixedPage(false);
+              contentBox = document.createElement('div');
+              contentBox.style.width = '100%';
+              contentBox.style.fontSize = dims.fontSize;
+              contentBox.style.lineHeight = '1.8';
+              contentBox.style.textAlign = 'justify';
+              currentPage.appendChild(contentBox);
+              sandbox.appendChild(currentPage);
+              contentBox.appendChild(block);
+            }
+          }
+        }
+
+        sandbox.removeChild(currentPage);
+        finalPagesContainer.appendChild(currentPage);
+      }
+
+      if (finalPagesContainer.lastChild) {
+        finalPagesContainer.lastChild.style.pageBreakAfter = 'auto';
+      }
+
+      const formatMap = {
+        'a5': [148, 210],
+        'a4': [210, 297],
+        'statement': [139.7, 215.9]
+      };
+
+      const fileName = `${book.title.replace(/\s+/g, '_')}.pdf`;
+      const opt = {
+        margin: 0,
+        filename: fileName,
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true, logging: false },
+        jsPDF: { unit: 'mm', format: formatMap[pageSize] || [148, 210], orientation: 'portrait' },
+        pagebreak: { mode: ['css'] }
+      };
+
+      try {
+        if (mode === 'download') {
+          await html2pdf().set(opt).from(finalPagesContainer).save();
+        } else {
+          const pdfBlob = await html2pdf().set(opt).from(finalPagesContainer).outputPdf('blob');
+          const pdfFile = new File([pdfBlob], fileName, { type: 'application/pdf' });
+
+          if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+            await navigator.share({
+              title: book.title,
+              text: `${book.title} - Book PDF`,
+              files: [pdfFile]
+            });
+          } else {
+            const url = URL.createObjectURL(pdfBlob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            a.click();
+            alert('PDF ഫയൽ ഡൗൺലോഡ് ചെയ്തിട്ടുണ്ട്. ഇനി WhatsApp / Email വഴി അയക്കാം.');
+          }
+        }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        document.body.removeChild(sandbox);
+        msgEl.classList.add('hidden');
+        closeModal('modal-pdf');
+      }
+    }
+
+    // ==========================================
+    // 11. RENDERING & UI HELPERS
+    // ==========================================
+    function renderAll(preserveCursor) {
+      const bookSelect = document.getElementById('book-select');
+      bookSelect.innerHTML = appData.books.map(b =>
+        `<option value="${b.id}" ${b.id === appData.activeBookId ? 'selected' : ''}>${escapeHtml(b.title)}</option>`
+      ).join('');
+
+      renderChapterList();
+
+      const chap = getActiveChapter();
+      const titleInput = document.getElementById('chapter-title-input');
+      const editorEl = document.getElementById('chapter-editor');
+
+      if (chap) {
+        if (!preserveCursor || document.activeElement !== titleInput) {
+          titleInput.value = chap.title || '';
+        }
+        if (!preserveCursor || document.activeElement !== editorEl) {
+          editorEl.innerHTML = chap.content || '';
+        }
+        document.getElementById('chapter-status').value = chap.status || 'Draft';
+        const typeLabel = chap.type === 'prologue' ? 'Prologue • ആമുഖം' : chap.type === 'epilogue' ? 'Epilogue • ഉപസംഹാരം' : 'Chapter • അധ്യായം';
+        document.getElementById('section-type-badge').textContent = typeLabel;
+      }
+
+      updateLiveCounters();
+      renderChapterFeedback();
+    }
+
+    function renderChapterList() {
+      const book = getActiveBook();
+      const listEl = document.getElementById('chapter-list');
+      if (!book) return;
+      document.getElementById('chapter-count').textContent = book.chapters.length;
+
+      listEl.innerHTML = book.chapters.map((c, idx) => {
+        const isActive = c.id === appData.activeChapterId;
+        const m = countTextMetrics(c.content);
+        const typeTag = c.type === 'prologue'
+          ? '<span class="text-[9px] px-1.5 py-0.2 rounded bg-sky-500/20 text-sky-400 font-bold">PRO</span>'
+          : c.type === 'epilogue'
+          ? '<span class="text-[9px] px-1.5 py-0.2 rounded bg-purple-500/20 text-purple-300 font-bold">EPI</span>'
+          : '';
+        return `
+          <div onclick="selectChapter('${c.id}')" class="group p-2 rounded-xl border cursor-pointer transition ${isActive ? 'bg-amber-500/15 border-amber-500/50' : 'bg-card/60 border-transparent hover:border-theme'}">
+            <div class="flex items-center justify-between gap-1">
+              <div class="flex items-center gap-1.5 truncate">
+                ${typeTag}
+                <span class="text-xs font-semibold truncate">${escapeHtml(c.title || 'Untitled')}</span>
+              </div>
+              ${!isReadOnlyMode ? `
+                <div class="flex items-center gap-0.5 opacity-80 sm:opacity-0 group-hover:opacity-100">
+                  <button onclick="moveChapter(${idx}, -1, event)" class="p-1 hover:text-amber-400">↑</button>
+                  <button onclick="moveChapter(${idx}, 1, event)" class="p-1 hover:text-amber-400">↓</button>
+                  <button onclick="deleteChapter('${c.id}', event)" class="p-1 hover:text-rose-400">×</button>
+                </div>
+              ` : ''}
+            </div>
+            <div class="flex items-center justify-between mt-1 text-[10px] text-muted">
+              <span>${m.words} words • ${m.charsWithSpaces} letters</span>
+              <span>${c.status || 'Draft'}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openStatsModal() {
+      const book = getActiveBook();
+      if (!book) return;
+      let totalWords = 0, totalLetters = 0, totalNoSpace = 0;
+
+      const rows = book.chapters.map(c => {
+        const m = countTextMetrics(c.content);
+        totalWords += m.words;
+        totalLetters += m.charsWithSpaces;
+        totalNoSpace += m.charsNoSpaces;
+        const typeName = c.type === 'prologue' ? 'Prologue' : c.type === 'epilogue' ? 'Epilogue' : 'Chapter';
+        return `
+          <tr>
+            <td class="p-2.5 text-muted">${typeName}</td>
+            <td class="p-2.5 font-medium">${escapeHtml(c.title)}</td>
+            <td class="p-2.5 text-right font-semibold text-amber-500">${m.words.toLocaleString()}</td>
+            <td class="p-2.5 text-right">${m.charsWithSpaces.toLocaleString()}</td>
+          </tr>
+        `;
+      }).join('');
+
+      document.getElementById('stats-summary-cards').innerHTML = `
+        <div class="bg-card p-3 rounded-xl border border-theme">
+          <div class="text-[10px] text-muted">Total Words</div>
+          <div class="text-base font-bold text-amber-500">${totalWords.toLocaleString()}</div>
+        </div>
+        <div class="bg-card p-3 rounded-xl border border-theme">
+          <div class="text-[10px] text-muted">Total Letters</div>
+          <div class="text-base font-bold">${totalLetters.toLocaleString()}</div>
+        </div>
+        <div class="bg-card p-3 rounded-xl border border-theme">
+          <div class="text-[10px] text-muted">No-Space Letters</div>
+          <div class="text-base font-bold">${totalNoSpace.toLocaleString()}</div>
+        </div>
+      `;
+      document.getElementById('stats-table-body').innerHTML = rows;
+      openModal('modal-stats');
+    }
+
+    function applyAppearance() {
+      document.body.classList.remove('theme-sepia', 'theme-light');
+      if (appData.theme === 'sepia') document.body.classList.add('theme-sepia');
+      if (appData.theme === 'light') document.body.classList.add('theme-light');
+
+      const titleEl = document.getElementById('chapter-title-input');
+      const editorEl = document.getElementById('chapter-editor');
+      titleEl.className = `w-full bg-transparent text-2xl md:text-3xl font-bold focus:outline-none border-b border-theme/50 pb-2 ${appData.font}`;
+      editorEl.className = `${appData.font}`;
+      editorEl.style.fontSize = appData.fontSize + 'px';
+      document.getElementById('font-select').value = appData.font;
+    }
+
+    function cycleTheme() {
+      const order = ['dark', 'sepia', 'light'];
+      appData.theme = order[(order.indexOf(appData.theme) + 1) % order.length];
+      localStorage.setItem('kathastudio_theme', appData.theme);
+      applyAppearance();
+    }
+
+    function changeEditorFont(font) {
+      appData.font = font;
+      localStorage.setItem('kathastudio_font', font);
+      applyAppearance();
+    }
+
+    function adjustFontSize(delta) {
+      appData.fontSize = Math.min(28, Math.max(14, appData.fontSize + delta));
+      localStorage.setItem('kathastudio_fontsize', appData.fontSize);
+      applyAppearance();
+    }
+
+    function toggleZenMode() {
+      document.body.classList.toggle('zen-mode');
+    }
+
+    function openModal(id) {
+      const el = document.getElementById(id);
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      el.classList.add('hidden');
+      el.classList.remove('flex');
+    }
+
+    function toggleSidebar(force) {
+      const sb = document.getElementById('sidebar');
+      const bd = document.getElementById('sidebar-backdrop');
+      const open = typeof force === 'boolean' ? force : sb.classList.contains('-translate-x-full');
+      if (open) {
+        sb.classList.remove('-translate-x-full');
+        bd.classList.remove('hidden');
+      } else {
+        sb.classList.add('-translate-x-full');
+        bd.classList.add('hidden');
+      }
+    }
+
+    document.getElementById('btn-toggle-sidebar').addEventListener('click', () => toggleSidebar());
+
+    function escapeHtml(str) {
+      return (str || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    lucide.createIcons();
+    applyAppearance();
+    initCloudSync();
+  </script>
+</body>
+</html>
