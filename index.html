@@ -1593,24 +1593,27 @@
     }
 
     // ==========================================
-    // 6. NATIVE MALAYALAM AUDIOBOOK ENGINE (CLOUD TTS + NATIVE FALLBACK)
+    // 6. FIXED MALAYALAM AUDIOBOOK ENGINE (LAPTOP & IPHONE)
     // ==========================================
     let isPlayingAudio = false;
     let audioQueue = [];
     let currentChunkIndex = 0;
-    let currentHtmlAudio = null;
-    let iosKeepAliveTimer = null;
+    let keepAliveTimer = null;
 
-    function getBestNativeMalayalamVoice() {
+    function getBestMalayalamVoice() {
       if (!('speechSynthesis' in window)) return null;
       const voices = window.speechSynthesis.getVoices();
-      return voices.find(v => v.lang.toLowerCase().startsWith('ml') && (v.name.includes('Enhanced') || v.name.includes('Premium') || v.name.includes('Google') || v.name.includes('Lekha') || v.name.includes('Rishi')))
+      // Prioritize Microsoft Sobhana/Midhun (Edge), Google Malayalam (Chrome), or Apple Lekha (iOS)
+      return voices.find(v => v.lang.toLowerCase().startsWith('ml') && (v.name.includes('Natural') || v.name.includes('Sobhana') || v.name.includes('Midhun') || v.name.includes('Google') || v.name.includes('Enhanced') || v.name.includes('Lekha')))
         || voices.find(v => v.lang.toLowerCase().startsWith('ml'))
+        || voices.find(v => v.lang.toLowerCase().includes('in'))
+        || voices[0]
         || null;
     }
 
     if ('speechSynthesis' in window) {
-      window.speechSynthesis.onvoiceschanged = () => getBestNativeMalayalamVoice();
+      window.speechSynthesis.getVoices();
+      window.speechSynthesis.onvoiceschanged = () => getBestMalayalamVoice();
     }
 
     function splitIntoSpeechChunks(text) {
@@ -1623,10 +1626,10 @@
 
       const chunks = [];
       for (const s of rawSentences) {
-        if (s.length <= 170) {
+        if (s.length <= 160) {
           chunks.push(s);
         } else {
-          const parts = s.match(/.{1,160}(?:\s|$)/g) || [s];
+          const parts = s.match(/.{1,150}(?:\s|$)/g) || [s];
           parts.forEach(p => { if (p.trim()) chunks.push(p.trim()); });
         }
       }
@@ -1634,10 +1637,14 @@
     }
 
     function toggleAudiobook() {
+      if (!('speechSynthesis' in window)) {
+        return alert('ഈ ബ്രൗസറിൽ Audio Reader പിന്തുണയ്ക്കുന്നില്ല.');
+      }
       if (isPlayingAudio) {
         stopAudiobook();
         return;
       }
+
       const chap = getActiveChapter();
       if (!chap) return;
       const fullText = (chap.title + '.\n' + stripHtmlToText(chap.content)).trim();
@@ -1652,10 +1659,12 @@
       document.getElementById('audiobook-label').textContent = 'Stop';
       document.getElementById('audio-live-bar').classList.remove('hidden');
 
-      playNextMalayalamChunk();
+      // Cancel any stuck queue once, then start after 80ms so Chrome never drops the first utterance
+      window.speechSynthesis.cancel();
+      setTimeout(() => playNextChunk(), 80);
     }
 
-    function playNextMalayalamChunk() {
+    function playNextChunk() {
       if (!isPlayingAudio || currentChunkIndex >= audioQueue.length) {
         stopAudiobook();
         return;
@@ -1666,71 +1675,38 @@
       document.getElementById('audio-current-sentence').textContent = chunk;
       document.getElementById('audio-progress-counter').textContent = `${currentChunkIndex + 1} / ${audioQueue.length}`;
 
-      const hasMalayalam = /[\u0D00-\u0D7F]/.test(chunk);
-      const nativeMlVoice = getBestNativeMalayalamVoice();
+      clearInterval(keepAliveTimer);
 
-      if (nativeMlVoice || !hasMalayalam) {
-        speakViaWebSpeech(chunk, nativeMlVoice, hasMalayalam ? 'ml-IN' : 'en-IN', speed);
+      const utterance = new SpeechSynthesisUtterance(chunk);
+      const voice = getBestMalayalamVoice();
+      if (voice) {
+        utterance.voice = voice;
+        utterance.lang = voice.lang;
       } else {
-        playViaMalayalamTtsStream(chunk, speed);
-      }
-    }
-
-    function playViaMalayalamTtsStream(text, speed) {
-      if (currentHtmlAudio) {
-        currentHtmlAudio.pause();
-        currentHtmlAudio = null;
-      }
-      const ttsUrl = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ml&q=${encodeURIComponent(text)}`;
-      const audio = new Audio(ttsUrl);
-      audio.playbackRate = speed;
-      currentHtmlAudio = audio;
-
-      audio.onended = () => {
-        if (!isPlayingAudio) return;
-        currentChunkIndex++;
-        setTimeout(() => playNextMalayalamChunk(), 220);
-      };
-      audio.onerror = () => {
-        speakViaWebSpeech(text, null, 'ml-IN', speed);
-      };
-      audio.play().catch(() => {
-        speakViaWebSpeech(text, null, 'ml-IN', speed);
-      });
-    }
-
-    function speakViaWebSpeech(text, voiceObj, langCode, speed) {
-      if (!('speechSynthesis' in window)) {
-        stopAudiobook();
-        return;
-      }
-      window.speechSynthesis.cancel();
-      clearInterval(iosKeepAliveTimer);
-
-      const utterance = new SpeechSynthesisUtterance(text);
-      if (voiceObj) {
-        utterance.voice = voiceObj;
-        utterance.lang = voiceObj.lang;
-      } else {
-        utterance.lang = langCode;
+        utterance.lang = 'ml-IN';
       }
       utterance.rate = speed;
+      utterance.volume = 1.0;
 
-      iosKeepAliveTimer = setInterval(() => {
+      // Prevent Chrome & Safari 15-second speech pause bug
+      keepAliveTimer = setInterval(() => {
         if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
           window.speechSynthesis.pause();
           window.speechSynthesis.resume();
         }
-      }, 9000);
+      }, 8000);
 
       utterance.onend = () => {
-        clearInterval(iosKeepAliveTimer);
+        clearInterval(keepAliveTimer);
         if (!isPlayingAudio) return;
         currentChunkIndex++;
-        setTimeout(() => playNextMalayalamChunk(), 220);
+        setTimeout(() => playNextChunk(), 180);
       };
-      utterance.onerror = () => {
-        clearInterval(iosKeepAliveTimer);
+
+      utterance.onerror = (e) => {
+        clearInterval(keepAliveTimer);
+        if (e.error === 'interrupted' || e.error === 'canceled') return;
+        console.error('Speech error:', e.error);
         stopAudiobook();
       };
 
@@ -1740,60 +1716,11 @@
     function stopAudiobook() {
       isPlayingAudio = false;
       audioQueue = [];
-      clearInterval(iosKeepAliveTimer);
-      if (currentHtmlAudio) {
-        currentHtmlAudio.pause();
-        currentHtmlAudio = null;
-      }
+      clearInterval(keepAliveTimer);
       if ('speechSynthesis' in window) window.speechSynthesis.cancel();
       document.getElementById('btn-audiobook').classList.remove('bg-sky-500', 'text-slate-950');
       document.getElementById('audiobook-label').textContent = 'Listen (ML)';
       document.getElementById('audio-live-bar').classList.add('hidden');
-    }
-
-    // Voice Dictation
-    let recognition = null;
-    let isDictating = false;
-
-    function toggleDictation() {
-      if (isReadOnlyMode) return;
-      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SpeechRecognition) return alert('Voice Dictation പിന്തുണയ്ക്കാൻ Chrome / Safari ഉപയോഗിക്കുക.');
-      if (isDictating) {
-        recognition.stop();
-        return;
-      }
-      recognition = new SpeechRecognition();
-      recognition.lang = document.getElementById('dictate-lang').value;
-      recognition.continuous = true;
-      recognition.interimResults = false;
-
-      recognition.onstart = () => {
-        isDictating = true;
-        document.getElementById('btn-dictate').classList.add('bg-rose-500', 'text-white');
-        document.getElementById('dictate-label').textContent = 'Stop';
-      };
-      recognition.onresult = (event) => {
-        let transcript = '';
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          if (event.results[i].isFinal) transcript += event.results[i][0].transcript + ' ';
-        }
-        if (transcript) {
-          const editor = document.getElementById('chapter-editor');
-          editor.focus();
-          document.execCommand('insertText', false, transcript);
-          handleEditorInput();
-        }
-      };
-      recognition.onerror = () => stopDictationUI();
-      recognition.onend = () => stopDictationUI();
-      recognition.start();
-    }
-
-    function stopDictationUI() {
-      isDictating = false;
-      document.getElementById('btn-dictate').classList.remove('bg-rose-500', 'text-white');
-      document.getElementById('dictate-label').textContent = 'Dictate';
     }
 
     // ==========================================
@@ -1976,7 +1903,7 @@
       openModal('modal-pdf');
     }
 
-    async function exportDirectBookPdf(mode) {
+    function exportDirectBookPdf() {
       if (isReadOnlyMode) return;
       const book = getActiveBook();
       if (!book) return;
@@ -1990,248 +1917,163 @@
       const includeCover = document.getElementById('pdf-include-cover').checked;
       const sections = scope === 'current' ? [getActiveChapter()] : book.chapters;
 
-      const msgEl = document.getElementById('pdf-generating-msg');
-      msgEl.classList.remove('hidden');
+      const sizeCssMap = {
+        'a5': 'A5',
+        'statement': '5.5in 8.5in',
+        'a4': 'A4'
+      };
+      const pageSizeCss = sizeCssMap[pageSize] || 'A5';
 
-      const dims = {
-        'a5': { w: 148, h: 210, padX: 16, padTop: 18, padBottom: 20 },
-        'statement': { w: 139.7, h: 215.9, padX: 15, padTop: 18, padBottom: 20 },
-        'a4': { w: 210, h: 297, padX: 22, padTop: 22, padBottom: 24 }
-      }[pageSize] || { w: 148, h: 210, padX: 16, padTop: 18, padBottom: 20 };
+      closeModal('modal-pdf');
 
-      const host = document.createElement('div');
-      host.style.position = 'absolute';
-      host.style.top = '0';
-      host.style.left = '0';
-      host.style.width = `${dims.w}mm`;
-      host.style.background = '#ffffff';
-      host.style.color = '#111827';
-      host.style.zIndex = '99999';
-      host.style.fontFamily = "'Noto Serif Malayalam', Georgia, serif";
-      document.body.appendChild(host);
-
-      const printableWidthMm = dims.w - (dims.padX * 2);
-      const printableHeightMm = dims.h - dims.padTop - dims.padBottom;
-
-      const ruler = document.createElement('div');
-      ruler.style.width = `${printableWidthMm}mm`;
-      ruler.style.height = `${printableHeightMm}mm`;
-      host.appendChild(ruler);
-      const maxPagePx = ruler.offsetHeight || 560;
-      host.removeChild(ruler);
-
-      let pageNumberCounter = 0;
-
-      function createBookPage(isCover = false) {
-        const page = document.createElement('div');
-        page.style.width = `${dims.w}mm`;
-        page.style.height = `${dims.h}mm`;
-        page.style.boxSizing = 'border-box';
-        page.style.position = 'relative';
-        page.style.overflow = 'hidden';
-        page.style.background = '#ffffff';
-        page.style.color = '#111827';
-        page.style.pageBreakAfter = 'always';
-
-        if (!isCover) {
-          pageNumberCounter++;
-          page.style.padding = `${dims.padTop}mm ${dims.padX}mm ${dims.padBottom}mm ${dims.padX}mm`;
-
-          const header = document.createElement('div');
-          header.style.position = 'absolute';
-          header.style.top = '7mm';
-          header.style.left = `${dims.padX}mm`;
-          header.style.right = `${dims.padX}mm`;
-          header.style.textAlign = 'center';
-          header.style.fontSize = '8pt';
-          header.style.color = '#9ca3af';
-          header.textContent = book.title;
-          page.appendChild(header);
-
-          const footer = document.createElement('div');
-          footer.style.position = 'absolute';
-          footer.style.bottom = '8mm';
-          footer.style.left = `${dims.padX}mm`;
-          footer.style.right = `${dims.padX}mm`;
-          footer.style.textAlign = 'center';
-          footer.style.fontSize = '9pt';
-          footer.style.color = '#4b5563';
-          footer.textContent = `${pageNumberCounter}`;
-          page.appendChild(footer);
-        }
-        return page;
+      const printWin = window.open('', '_blank');
+      if (!printWin) {
+        return alert('ദയവായി ബ്രൗസറിൽ Pop-ups അനുവദിക്കുക (Allow Pop-ups) എന്നിട്ട് വീണ്ടും ശ്രമിക്കുക.');
       }
 
+      const bgStyle = book.coverImage
+        ? `background-image: url('${book.coverImage}'); background-size: cover; background-position: center;`
+        : `background: ${book.coverTheme || 'linear-gradient(135deg, #1e1b4b, #31102f)'};`;
+      const coverTextColor = (book.coverTheme || '').includes('#fef3c7') && !book.coverImage ? '#1f2937' : '#ffffff';
+
+      let coverAndTocHtml = '';
       if (includeCover && scope === 'full') {
-        const coverPage = createBookPage(true);
-        const bgStyle = book.coverImage
-          ? `background-image: url('${book.coverImage}'); background-size: cover; background-position: center;`
-          : `background: ${book.coverTheme || 'linear-gradient(135deg, #1e1b4b, #31102f)'};`;
-        const textColor = (book.coverTheme || '').includes('#fef3c7') && !book.coverImage ? '#1f2937' : '#ffffff';
-
-        coverPage.innerHTML = `
-          <div style="${bgStyle} width: 100%; height: 100%; box-sizing: border-box; color: ${textColor}; display: flex; flex-direction: column; justify-content: space-between; text-align: center; padding: 24mm 16mm;">
-            <div style="font-size: 9pt; letter-spacing: 2.5px; text-transform: uppercase; opacity: 0.85;">${escapeHtml(book.tagline || 'A NOVEL')}</div>
-            <div>
-              <h1 style="font-size: 24pt; font-weight: 700; line-height: 1.35; margin: 0;">${escapeHtml(book.title)}</h1>
-              <div style="width: 40px; height: 2px; background: #f59e0b; margin: 14px auto;"></div>
+        coverAndTocHtml += `
+          <div class="cover-page" style="${bgStyle} color: ${coverTextColor};">
+            <div class="cover-tagline">${escapeHtml(book.tagline || 'A MALAYALAM NOVEL')}</div>
+            <div class="cover-center">
+              <h1 class="cover-title">${escapeHtml(book.title)}</h1>
+              <div class="cover-divider"></div>
             </div>
-            <div style="font-size: 13pt; font-weight: 600;">${escapeHtml(book.author || '')}</div>
+            <div class="cover-author">${escapeHtml(book.author || '')}</div>
+          </div>
+          <div class="toc-page">
+            <h2 class="toc-heading">ഉള്ളടക്കം (Contents)</h2>
+            <ul class="toc-list">
+              ${sections.map((s, idx) => `<li><span class="toc-num">${idx + 1}.</span> ${escapeHtml(s.title)}</li>`).join('')}
+            </ul>
           </div>
         `;
-        host.appendChild(coverPage);
-
-        const tocPage = createBookPage(false);
-        const tocBody = document.createElement('div');
-        tocBody.innerHTML = `
-          <h2 style="font-size: 15pt; font-weight: 700; border-bottom: 1.5px solid #d1d5db; padding-bottom: 6px; margin-bottom: 14px;">ഉള്ളടക്കം (Contents)</h2>
-          <div style="font-size: 10.5pt; line-height: 2;">
-            ${sections.map((s, i) => `<div><strong>${i + 1}.</strong> ${escapeHtml(s.title)}</div>`).join('')}
-          </div>
-        `;
-        tocPage.appendChild(tocBody);
-        host.appendChild(tocPage);
       }
 
-      for (const sec of sections) {
-        let currentPage = createBookPage(false);
-        let contentBox = document.createElement('div');
-        contentBox.style.width = '100%';
-        contentBox.style.fontSize = `${bodyPt}pt`;
-        contentBox.style.lineHeight = lineHeight;
-        contentBox.style.textAlign = 'justify';
-        currentPage.appendChild(contentBox);
-        host.appendChild(currentPage);
-
+      const chaptersHtml = sections.map((sec, idx) => {
         const label = sec.type === 'prologue' ? 'PROLOGUE' : sec.type === 'epilogue' ? 'EPILOGUE' : '';
-        const headingEl = document.createElement('div');
-        headingEl.style.marginBottom = '14px';
-        headingEl.style.textAlign = 'left';
-        headingEl.innerHTML = `
-          ${label ? `<div style="font-size: 8.5pt; letter-spacing: 2px; color: #b45309; font-weight: 700; margin-bottom: 3px;">${label}</div>` : ''}
-          <h2 style="font-size: ${headingPt}pt; font-weight: 700; color: #000000; margin: 0; line-height: 1.35;">${escapeHtml(sec.title)}</h2>
+        return `
+          <section class="chapter-section ${idx > 0 || (includeCover && scope === 'full') ? 'chapter-break' : ''}">
+            ${label ? `<div class="sec-label">${label}</div>` : ''}
+            <h2 class="sec-title">${escapeHtml(sec.title)}</h2>
+            ${sec.sceneMeta ? `<div class="sec-meta">${escapeHtml(sec.sceneMeta)}</div>` : ''}
+            <div class="sec-body">${sec.content || '<p></p>'}</div>
+          </section>
         `;
-        contentBox.appendChild(headingEl);
+      }).join('');
 
-        const tempParser = document.createElement('div');
-        tempParser.innerHTML = sec.content || '';
-        const rawBlocks = [];
-
-        tempParser.childNodes.forEach(node => {
-          if (node.nodeType === Node.TEXT_NODE) {
-            const lines = node.textContent.split('\n').filter(l => l.trim());
-            lines.forEach(line => {
-              const p = document.createElement('p');
-              p.textContent = line;
-              rawBlocks.push(p);
-            });
-          } else if (node.nodeType === Node.ELEMENT_NODE) {
-            if (node.tagName === 'BR') return;
-            rawBlocks.push(node.cloneNode(true));
-          }
-        });
-
-        for (const block of rawBlocks) {
-          block.style.margin = `0 0 ${paraGapPt}pt 0`;
-          block.style.color = '#111827';
-          contentBox.appendChild(block);
-
-          if (contentBox.offsetHeight > maxPagePx) {
-            contentBox.removeChild(block);
-
-            const text = block.textContent || '';
-            if (contentBox.children.length === 0 && text.length > 180) {
-              const sentences = text.split(/(?<=[.!?।])\s+/);
-              for (const sent of sentences) {
-                const sp = document.createElement('span');
-                sp.textContent = sent + ' ';
-                contentBox.appendChild(sp);
-                if (contentBox.offsetHeight > maxPagePx) {
-                  contentBox.removeChild(sp);
-                  currentPage = createBookPage(false);
-                  contentBox = document.createElement('div');
-                  contentBox.style.width = '100%';
-                  contentBox.style.fontSize = `${bodyPt}pt`;
-                  contentBox.style.lineHeight = lineHeight;
-                  contentBox.style.textAlign = 'justify';
-                  currentPage.appendChild(contentBox);
-                  host.appendChild(currentPage);
-                  contentBox.appendChild(sp);
-                }
+      const fullPrintHtml = `
+        <!DOCTYPE html>
+        <html lang="ml">
+        <head>
+          <meta charset="UTF-8" />
+          <title>${escapeHtml(book.title)} - PDF</title>
+          <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+Malayalam:wght@400;600;700&display=swap" rel="stylesheet">
+          <style>
+            @page {
+              size: ${pageSizeCss};
+              margin: 18mm 15mm 20mm 15mm;
+              @top-center {
+                content: "${escapeHtml(book.title)}";
+                font-family: 'Noto Serif Malayalam', serif;
+                font-size: 8pt;
+                color: #9ca3af;
               }
-            } else {
-              currentPage = createBookPage(false);
-              contentBox = document.createElement('div');
-              contentBox.style.width = '100%';
-              contentBox.style.fontSize = `${bodyPt}pt`;
-              contentBox.style.lineHeight = lineHeight;
-              contentBox.style.textAlign = 'justify';
-              currentPage.appendChild(contentBox);
-              host.appendChild(currentPage);
-              contentBox.appendChild(block);
+              @bottom-center {
+                content: counter(page);
+                font-family: 'Noto Serif Malayalam', serif;
+                font-size: 9pt;
+                color: #4b5563;
+              }
             }
-          }
-        }
-      }
+            @page :first {
+              margin: ${includeCover && scope === 'full' ? '0' : '18mm 15mm 20mm 15mm'};
+              @top-center { content: none; }
+              @bottom-center { content: none; }
+            }
+            * {
+              box-sizing: border-box;
+              -webkit-print-color-adjust: exact !important;
+              print-color-adjust: exact !important;
+            }
+            body {
+              margin: 0;
+              padding: 0;
+              font-family: 'Noto Serif Malayalam', Georgia, serif;
+              color: #111827;
+              background: #ffffff;
+              line-height: ${lineHeight};
+              font-size: ${bodyPt}pt;
+            }
+            .cover-page {
+              width: 100%;
+              height: 100vh;
+              display: flex;
+              flex-direction: column;
+              justify-content: space-between;
+              text-align: center;
+              padding: 25mm 18mm;
+              page-break-after: always;
+              break-after: page;
+            }
+            .cover-tagline { font-size: 9pt; letter-spacing: 2.5px; text-transform: uppercase; opacity: 0.85; }
+            .cover-title { font-size: 24pt; font-weight: 700; line-height: 1.35; margin: 0; }
+            .cover-divider { width: 45px; height: 2px; background: #f59e0b; margin: 14px auto; }
+            .cover-author { font-size: 13pt; font-weight: 600; }
 
-      if (host.lastChild) {
-        host.lastChild.style.pageBreakAfter = 'auto';
-      }
+            .toc-page {
+              page-break-after: always;
+              break-after: page;
+              padding-top: 5mm;
+            }
+            .toc-heading { font-size: 15pt; font-weight: 700; border-bottom: 1.5px solid #d1d5db; padding-bottom: 6px; margin-bottom: 14px; }
+            .toc-list { list-style: none; padding: 0; margin: 0; line-height: 2.1; font-size: 10.5pt; }
+            .toc-num { font-weight: 700; margin-right: 6px; color: #b45309; }
 
-      window.scrollTo(0, 0);
-      if (document.fonts && document.fonts.ready) await document.fonts.ready;
-      await new Promise(r => setTimeout(r, 450));
+            .chapter-break {
+              page-break-before: always;
+              break-before: page;
+            }
+            .sec-label { font-size: 8.5pt; letter-spacing: 2px; color: #b45309; font-weight: 700; margin-bottom: 3px; }
+            .sec-title { font-size: ${headingPt}pt; font-weight: 700; margin: 0 0 8px 0; color: #000000; page-break-after: avoid; break-after: avoid; }
+            .sec-meta { font-size: 9pt; color: #6b7280; margin-bottom: 14px; font-style: italic; page-break-after: avoid; }
+            .sec-body { text-align: justify; }
+            .sec-body p, .sec-body div {
+              margin: 0 0 ${paraGapPt}pt 0;
+              orphans: 3;
+              widows: 3;
+            }
+            .sec-body blockquote {
+              border-left: 2.5px solid #b45309;
+              padding-left: 10pt;
+              margin: 10pt 0;
+              font-style: italic;
+            }
+          </style>
+        </head>
+        <body>
+          ${coverAndTocHtml}
+          ${chaptersHtml}
+          <script>
+            window.onload = function() {
+              setTimeout(function() {
+                window.print();
+              }, 600);
+            };
+          <\/script>
+        </body>
+        </html>
+      `;
 
-      const formatMap = {
-        'a5': [148, 210],
-        'a4': [210, 297],
-        'statement': [139.7, 215.9]
-      };
-
-      const baseName = scope === 'current'
-        ? `${book.title}_${getActiveChapter()?.title || 'Chapter'}`
-        : book.title;
-      const fileName = `${baseName.replace(/\s+/g, '_')}.pdf`;
-
-      const opt = {
-        margin: 0,
-        filename: fileName,
-        image: { type: 'jpeg', quality: 0.98 },
-        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0 },
-        jsPDF: { unit: 'mm', format: formatMap[pageSize] || [148, 210], orientation: 'portrait' },
-        pagebreak: { mode: ['css'] }
-      };
-
-      try {
-        if (mode === 'download') {
-          await html2pdf().set(opt).from(host).save();
-        } else {
-          const pdfBlob = await html2pdf().set(opt).from(host).outputPdf('blob');
-          const pdfFile = new File([pdfBlob], fileName, { type: 'application/pdf' });
-
-          if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
-            await navigator.share({
-              title: book.title,
-              text: `${book.title} - Book PDF`,
-              files: [pdfFile]
-            });
-          } else {
-            const url = URL.createObjectURL(pdfBlob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = fileName;
-            a.click();
-            URL.revokeObjectURL(url);
-          }
-        }
-      } catch (err) {
-        console.error('PDF Export Error:', err);
-        alert('PDF നിർമ്മിക്കുന്നതിൽ തടസ്സം നേരിട്ടു. വീണ്ടും ശ്രമിക്കുക.');
-      } finally {
-        document.body.removeChild(host);
-        msgEl.classList.add('hidden');
-        closeModal('modal-pdf');
-      }
+      printWin.document.open();
+      printWin.document.write(fullPrintHtml);
+      printWin.document.close();
     }
 
     // ==========================================
